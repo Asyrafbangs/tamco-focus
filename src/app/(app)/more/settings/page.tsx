@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+import { ORG_SETTINGS, orgSettingDefinition } from '@/domain/org-settings';
 import { sanitiseTheme } from '@/lib/theme';
 import { requireProfile } from '@/lib/supabase/server';
 import { getSettingsData, type PersonalSettingsData } from '@/server/queries';
@@ -16,22 +17,9 @@ import { ThemeSettings } from '../ThemeSettings';
 import { SETTINGS_SECTIONS, type SettingsKey } from './sections';
 import { SettingsPanel, SettingsWorkspace } from './SettingsWorkspace';
 
-const supportedOrgKeys = new Set([
-  'focus.self_selection_allowed',
-  'focus.urgency_requires_review_by',
-  'focus.stale_update_threshold_days',
-  'review.request_changes_outcome',
-  'review.target_days',
-  'routine.occurrence_lead_days',
-  'routine.ordinary_auto_archive',
-  'alerts.barrier_escalation_hours',
-  'alerts.due_reminder_working_days',
-  'alerts.overdue_repeat_days',
-  'alerts.overdue_manager_after_days',
-  'alerts.stale_reminders',
-  'day.upcoming_window_days',
-  'retention.completed_task_years',
-]);
+// v330 - what Settings offers comes from the one registry.
+const supportedOrgKeys = new Set(ORG_SETTINGS.map((definition) => definition.key));
+const sectionOf = (key: string) => orgSettingDefinition(key)?.section;
 
 export default async function SettingsPage({
   searchParams,
@@ -49,13 +37,11 @@ export default async function SettingsPage({
   );
 
   const groups = {
-    focus: editableSettings.filter((setting) => setting.key.startsWith('focus.')),
-    review: editableSettings.filter((setting) => setting.key.startsWith('review.')),
-    routine: editableSettings.filter((setting) => setting.key.startsWith('routine.')),
-    reminders: editableSettings.filter(
-      (setting) => setting.key.startsWith('alerts.') || setting.key.startsWith('day.'),
-    ),
-    retention: editableSettings.filter((setting) => setting.key.startsWith('retention.')),
+    focus: editableSettings.filter((setting) => sectionOf(setting.key) === 'focus'),
+    review: editableSettings.filter((setting) => sectionOf(setting.key) === 'review'),
+    routine: editableSettings.filter((setting) => sectionOf(setting.key) === 'routine'),
+    reminders: editableSettings.filter((setting) => sectionOf(setting.key) === 'reminders'),
+    retention: editableSettings.filter((setting) => sectionOf(setting.key) === 'retention'),
   };
 
   const policyList = (settings: PersonalSettingsData['organisation']) => (

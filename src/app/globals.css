@@ -18540,3 +18540,15 @@ span.deadline span.deadline-glyph,
   color: var(--amber);
   font-weight: 600;
 }
+
+/* v330 — a Settings number carries its unit beside the box. */
+.setting-number {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.setting-number small {
+  color: var(--muted);
+}

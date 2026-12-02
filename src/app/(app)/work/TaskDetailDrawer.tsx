@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
+import { useState } from 'react';
 
 import { CompletionForm } from './CompletionForm';
 import { AttachmentPicker } from '@/components/ui/AttachmentPicker';
@@ -78,6 +78,7 @@ import { TaskChecklistPanel } from './TaskChecklistPanel';
 import { proposeWeeklyCommitment } from '@/server/actions/commitment-actions';
 
 import { TaskRowActions } from './TaskRowActions';
+import { useTaskCommand } from './useTaskCommand';
 
 interface TaskDetailDrawerProps {
   /**
@@ -156,30 +157,6 @@ function formatBytes(bytes: number) {
   return `${(bytes / 1_048_576).toFixed(1)} MB`;
 }
 
-/**
- * Says which steps are blocking, not merely that something is.
- *
- * `complete_task` already returns the outstanding items and the steps whose
- * required evidence is missing, and the drawer threw that away and printed the
- * bare sentence. "This work cannot be completed yet" with nothing named is not
- * a refusal anybody can act on — least of all when the step in question is a
- * ticked-off one whose attachment was never added, which looks finished.
- */
-function blockingDetail(result: { message: string; detail?: Record<string, unknown> }): string {
-  const detail = result.detail ?? {};
-  const asNames = (value: unknown): string[] =>
-    Array.isArray(value) ? value.map(String).filter(Boolean) : [];
-
-  const incomplete = asNames(detail.incomplete_items);
-  const missingEvidence = asNames(detail.missing_evidence);
-  if (incomplete.length === 0 && missingEvidence.length === 0) return result.message;
-
-  const parts: string[] = [];
-  if (incomplete.length) parts.push(`still to do: ${incomplete.join(', ')}`);
-  if (missingEvidence.length) parts.push(`needs evidence: ${missingEvidence.join(', ')}`);
-  return `${result.message} ${parts.join('; ')}.`;
-}
-
 export function TaskDetailDrawer({
   detail,
   closeHref,
@@ -197,7 +174,8 @@ export function TaskDetailDrawer({
 }: TaskDetailDrawerProps) {
   const router = useRouter();
   const task = detail.task;
-  const [pending, startTransition] = useTransition();
+  // v330 - every command runs through one helper: message, refresh, wording.
+  const { pending, startTransition, message, setMessage, finish, run } = useTaskCommand();
   /*
    * One drawer, three disclosures, at most one open.
    *
@@ -260,7 +238,6 @@ export function TaskDetailDrawer({
     stepAction: string | null;
   } | null>(null);
   const [askError, setAskError] = useState<string | null>(null);
-  const [message, setMessage] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [barrierOpen, setBarrierOpen] = useState(false);
   const [ageInfoOpen, setAgeInfoOpen] = useState(false);
   const [dueEditorOpen, setDueEditorOpen] = useState(false);
@@ -605,16 +582,6 @@ export function TaskDetailDrawer({
     });
   }
 
-  function finish(result: OperationResult, success: string) {
-    if (result.ok) {
-      setMessage({ tone: 'success', text: success });
-      router.refresh();
-      return true;
-    }
-    setMessage({ tone: 'error', text: blockingDetail(result) });
-    return false;
-  }
-
   function submitUpdate(form: HTMLFormElement) {
     const data = new FormData(form);
     data.set('taskId', task.id);
@@ -843,17 +810,18 @@ export function TaskDetailDrawer({
               disabled={pending || completionBlockers.length > 0}
               aria-busy={pending}
               onClick={() => {
-                setMessage(null);
-                startTransition(async () => {
-                  const result = await completeTask({
-                    taskId: task.id,
-                    expectedVersion: Math.max(taskVersion, task.version),
-                    idempotencyKey: idempotencyKey(),
-                  });
-                  if (finish(result, 'Quick Action completed.')) {
+                run(
+                  () =>
+                    completeTask({
+                      taskId: task.id,
+                      expectedVersion: Math.max(taskVersion, task.version),
+                      idempotencyKey: idempotencyKey(),
+                    }),
+                  'Quick Action completed.',
+                  () => {
                     router.push(closeHref);
-                  }
-                });
+                  },
+                );
               }}
             >
               Mark done
@@ -1599,22 +1567,24 @@ export function TaskDetailDrawer({
               event.preventDefault();
               const form = event.currentTarget;
               const reason = String(new FormData(form).get('reason') ?? '').trim();
-              startTransition(async () => {
-                const result = await changeTaskDueDate({
-                  taskId: task.id,
-                  expectedVersion: Math.max(taskVersion, task.version),
-                  dueValue: dueDraft,
-                  dueIsDateOnly: dueDateOnlyDraft,
-                  reason: reason || null,
-                  idempotencyKey: idempotencyKey(),
-                });
-                if (finish(result, 'Due date changed and added to Recent activity.')) {
+              run(
+                () =>
+                  changeTaskDueDate({
+                    taskId: task.id,
+                    expectedVersion: Math.max(taskVersion, task.version),
+                    dueValue: dueDraft,
+                    dueIsDateOnly: dueDateOnlyDraft,
+                    reason: reason || null,
+                    idempotencyKey: idempotencyKey(),
+                  }),
+                'Due date changed and added to Recent activity.',
+                (result) => {
                   setTaskVersion((current) =>
                     result.ok ? (result.version ?? current + 1) : current,
                   );
                   setDueEditorOpen(false);
-                }
-              });
+                },
+              );
             }}
           >
             <div className="modal-head">
@@ -1842,29 +1812,31 @@ export function TaskDetailDrawer({
               event.preventDefault();
               const form = event.currentTarget;
               const data = new FormData(form);
-              startTransition(async () => {
-                const result = await raiseBarrier({
-                  taskId: task.id,
-                  description: String(data.get('description') ?? ''),
-                  supportNeeded: String(data.get('supportNeeded') ?? ''),
-                  impact: String(data.get('impact')) as BarrierImpact,
-                  actionType: String(data.get('actionType') ?? 'support') as
-                    'decision' | 'approval' | 'support' | 'escalation' | 'other',
-                  actionRequiredFrom: String(data.get('actionRequiredFrom') ?? '') || null,
-                  // §28 — a barrier answers "who needs to act?", not "which
-                  // meeting should this appear in?". Meeting Queue remains its
-                  // own feature; it is no longer wired into asking for help.
-                  addToMeetingQueue: false,
-                  idempotencyKey: idempotencyKey(),
-                });
-                if (finish(result, 'Request sent. The person you named has been notified.')) {
+              run(
+                () =>
+                  raiseBarrier({
+                    taskId: task.id,
+                    description: String(data.get('description') ?? ''),
+                    supportNeeded: String(data.get('supportNeeded') ?? ''),
+                    impact: String(data.get('impact')) as BarrierImpact,
+                    actionType: String(data.get('actionType') ?? 'support') as
+                      'decision' | 'approval' | 'support' | 'escalation' | 'other',
+                    actionRequiredFrom: String(data.get('actionRequiredFrom') ?? '') || null,
+                    // §28 — a barrier answers "who needs to act?", not "which
+                    // meeting should this appear in?". Meeting Queue remains its
+                    // own feature; it is no longer wired into asking for help.
+                    addToMeetingQueue: false,
+                    idempotencyKey: idempotencyKey(),
+                  }),
+                'Request sent. The person you named has been notified.',
+                () => {
                   // v44 section 36 — only clear the form once the request is
                   // safely away. On failure the words somebody just wrote about
                   // a blocked job must survive, not be thrown back at them.
                   form.reset();
                   setBarrierOpen(false);
-                }
-              });
+                },
+              );
             }}
           >
             {/*

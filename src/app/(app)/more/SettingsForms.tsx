@@ -2,6 +2,7 @@
 
 import { useActionState, useMemo, useState } from 'react';
 
+import { orgSettingDefinition } from '@/domain/org-settings';
 import type { CurrentProfile } from '@/lib/supabase/server';
 import {
   changeUserStatusAction,
@@ -260,34 +261,41 @@ export function PersonalSettingsForm({
   );
 }
 
+/** v330 - the control comes from the setting's definition, bounds included. */
 function settingInput(key: string, value: unknown) {
-  if (typeof value === 'boolean')
+  const control = orgSettingDefinition(key)?.control;
+  if (!control || control.kind === 'boolean' || typeof value === 'boolean')
     return (
-      <select name="value" defaultValue={String(value)}>
+      <select name="value" defaultValue={String(value)} aria-label="Value">
         <option value="true">On</option>
         <option value="false">Off</option>
       </select>
     );
-  if (key === 'review.request_changes_outcome')
+  if (control.kind === 'choice')
     return (
-      <select name="value" defaultValue={String(value)}>
-        <option value="return_to_available">Return to Available Work</option>
-        <option value="reopen_active">Reopen as Active</option>
+      <select name="value" defaultValue={String(value)} aria-label="Value">
+        {control.options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
       </select>
     );
-  // v329 - these three reminders take 0 to mean "off"; every other number is
-  // a period that cannot be empty.
-  const zeroMeansOff = ZERO_MEANS_OFF.has(key);
   return (
-    <input name="value" type="number" defaultValue={Number(value)} min={zeroMeansOff ? 0 : 1} />
+    <span className="setting-number">
+      <input
+        name="value"
+        type="number"
+        defaultValue={Number(value)}
+        min={control.min}
+        max={control.max}
+        step={1}
+        aria-label="Value"
+      />
+      {control.unit ? <small>{control.unit}</small> : null}
+    </span>
   );
 }
-
-const ZERO_MEANS_OFF = new Set([
-  'alerts.due_reminder_working_days',
-  'alerts.overdue_repeat_days',
-  'alerts.overdue_manager_after_days',
-]);
 
 export function SettingsPolicyRow({
   setting,
@@ -299,7 +307,10 @@ export function SettingsPolicyRow({
     <form action={action} className="setting-row">
       <input type="hidden" name="key" value={setting.key} />
       <div>
-        <strong>{setting.key.replaceAll('.', ' · ').replaceAll('_', ' ')}</strong>
+        <strong>
+          {orgSettingDefinition(setting.key)?.label ??
+            setting.key.replaceAll('.', ' · ').replaceAll('_', ' ')}
+        </strong>
         <p>{setting.description}</p>
       </div>
       <div className="setting-control">

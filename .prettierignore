@@ -45,8 +45,8 @@ supabase/tests/
 # prose, so formatting these would edit the evidence they exist to record.
 # They are written by scripts/build-jarvis-eval-report.mjs; change the
 # generator, not the output.
-jarvis-complex-evaluation-report.md
-jarvis-complex-evaluation-results.json
-jarvis-evaluation-summary.md
+evals/reports/jarvis-complex-evaluation-report.md
+evals/reports/jarvis-complex-evaluation-results.json
+evals/reports/jarvis-evaluation-summary.md
 
 uiux-audit/

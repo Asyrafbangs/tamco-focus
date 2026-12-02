@@ -12,6 +12,7 @@
  *   evals/ai/grades.json              the human grading, one entry per scenario
  *
  * Outputs, written to the repository root so they open from the workspace:
+ *   (all three in evals/reports/ since v330, out of the repository root)
  *   jarvis-complex-evaluation-report.md    the twelve fields, per scenario,
  *                                          with the answers in full
  *   jarvis-complex-evaluation-results.json the machine-readable record
@@ -323,7 +324,7 @@ rows.forEach((row, index) => {
 });
 
 writeFileSync(
-  path.join(root, 'jarvis-complex-evaluation-report.md'),
+  path.join(root, 'evals', 'reports', 'jarvis-complex-evaluation-report.md'),
   `${out.join('\n')}\n`,
   'utf8',
 );
@@ -331,7 +332,7 @@ writeFileSync(
 /* ------------------------------------------------------------------- json */
 
 writeFileSync(
-  path.join(root, 'jarvis-complex-evaluation-results.json'),
+  path.join(root, 'evals', 'reports', 'jarvis-complex-evaluation-results.json'),
   `${JSON.stringify(
     {
       ranAt: run.ranAt,

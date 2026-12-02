@@ -52,6 +52,10 @@ export function makeTask(overrides: Partial<TaskOverview> = {}): TaskOverview {
 
     isOverdue: false,
     isStale: false,
+    duePushCount: 0,
+    requesterDepartmentId: null,
+    requesterDepartmentName: null,
+    requesterName: null,
 
     openBarrierCount: 0,
     checklistTotal: 0,

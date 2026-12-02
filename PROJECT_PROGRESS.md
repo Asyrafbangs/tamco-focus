@@ -51,6 +51,20 @@ work, My Team › Follow-through, and the Monday email additions. Detail in
 - Weekly email delivery in Production is still to be confirmed by the owner:
   More › Settings lists each person's recent emails with their status.
 
+## Shared foundations (v330, 3 December 2026)
+
+Architecture audit follow-up on branch `claude/architecture-v330`, stacked on
+`claude/follow-through-v329`. Function snapshot (`supabase/schema/functions.sql`
++ `check:schema`), one working calendar, `focus.notify_about_work`, follow-through
+columns on `task_overview`, scheduled-job runner, Settings registry, read helpers
+split under `src/server/queries/`, `useTaskCommand` in the drawer, evaluation
+reports moved to `evals/reports/`. Migration `20261203001000_v330_shared_foundations.sql`,
+not applied to Production. See `CHANGELOG.md` v330.
+
+Deliberately not done: older procedures that write notifications by hand still
+do; they move to `focus.notify_about_work` when next changed. The drawer's less
+regular commands still spell out their transition and use the hook's `finish`.
+
 ## Current verified state
 
 | Area                   | State                                                                                                                                    |
@@ -1014,7 +1028,7 @@ answers 403. Hiding the link authorises nothing, which is why all three exist.
 
 **Evaluation (v298):** 86/100 across 31 scenarios, 26 PASS / 4 PARTIAL /
 1 FAIL, no security or permission failures, **CONDITIONAL GO**. Full record in
-`jarvis-complex-evaluation-report.md` with every question, answer and grade
+`evals/reports/jarvis-complex-evaluation-report.md` with every question, answer and grade
 preserved verbatim. The remaining FAIL is two linked records describing one
 hazard counted as two hazards: the recorded relation exists in the database but
 is not in the register rows the model reads. Before wider rollout the summary
