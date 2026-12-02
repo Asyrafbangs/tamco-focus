@@ -55,11 +55,12 @@ work, My Team › Follow-through, and the Monday email additions. Detail in
 
 Architecture audit follow-up on branch `claude/architecture-v330`, stacked on
 `claude/follow-through-v329`. Function snapshot (`supabase/schema/functions.sql`
-+ `check:schema`), one working calendar, `focus.notify_about_work`, follow-through
-columns on `task_overview`, scheduled-job runner, Settings registry, read helpers
-split under `src/server/queries/`, `useTaskCommand` in the drawer, evaluation
-reports moved to `evals/reports/`. Migration `20261203001000_v330_shared_foundations.sql`,
-not applied to Production. See `CHANGELOG.md` v330.
+
+- `check:schema`), one working calendar, `focus.notify_about_work`, follow-through
+  columns on `task_overview`, scheduled-job runner, Settings registry, read helpers
+  split under `src/server/queries/`, `useTaskCommand` in the drawer, evaluation
+  reports moved to `evals/reports/`. Migration `20261203001000_v330_shared_foundations.sql`,
+  not applied to Production. See `CHANGELOG.md` v330.
 
 Deliberately not done: older procedures that write notifications by hand still
 do; they move to `focus.notify_about_work` when next changed. The drawer's less
