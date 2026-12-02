@@ -25,6 +25,10 @@ const supportedOrgKeys = new Set([
   'routine.occurrence_lead_days',
   'routine.ordinary_auto_archive',
   'alerts.barrier_escalation_hours',
+  'alerts.due_reminder_working_days',
+  'alerts.overdue_repeat_days',
+  'alerts.overdue_manager_after_days',
+  'alerts.stale_reminders',
   'day.upcoming_window_days',
   'retention.completed_task_years',
 ]);

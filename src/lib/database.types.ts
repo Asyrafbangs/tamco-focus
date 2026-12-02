@@ -11483,12 +11483,13 @@ export type Database = {
           },
         ]
       }
-      task_overdue_notices: {
+      task_due_reminders: {
         Row: {
           due_at: string
           notification_id: string | null
           notified_at: string
           recipient_id: string
+          stage: string
           task_id: string
         }
         Insert: {
@@ -11496,6 +11497,7 @@ export type Database = {
           notification_id?: string | null
           notified_at?: string
           recipient_id: string
+          stage: string
           task_id: string
         }
         Update: {
@@ -11503,9 +11505,162 @@ export type Database = {
           notification_id?: string | null
           notified_at?: string
           recipient_id?: string
+          stage?: string
           task_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "task_due_reminders_notification_id_fkey"
+            columns: ["notification_id"]
+            isOneToOne: false
+            referencedRelation: "notifications"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_due_reminders_recipient_id_fkey"
+            columns: ["recipient_id"]
+            isOneToOne: false
+            referencedRelation: "focus_summary"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "task_due_reminders_recipient_id_fkey"
+            columns: ["recipient_id"]
+            isOneToOne: false
+            referencedRelation: "person_display"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_due_reminders_recipient_id_fkey"
+            columns: ["recipient_id"]
+            isOneToOne: false
+            referencedRelation: "team_directory"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_due_reminders_recipient_id_fkey"
+            columns: ["recipient_id"]
+            isOneToOne: false
+            referencedRelation: "team_load_summary"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "task_due_reminders_recipient_id_fkey"
+            columns: ["recipient_id"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_due_reminders_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "binned_tasks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_due_reminders_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "routine_occurrence_outcomes"
+            referencedColumns: ["task_id"]
+          },
+          {
+            foreignKeyName: "task_due_reminders_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "task_overview"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_due_reminders_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      task_overdue_notices: {
+        Row: {
+          due_at: string
+          last_notified_at: string
+          manager_id: string | null
+          manager_notification_id: string | null
+          manager_notified_at: string | null
+          notification_id: string | null
+          notified_at: string
+          recipient_id: string
+          task_id: string
+          times_notified: number
+        }
+        Insert: {
+          due_at: string
+          last_notified_at?: string
+          manager_id?: string | null
+          manager_notification_id?: string | null
+          manager_notified_at?: string | null
+          notification_id?: string | null
+          notified_at?: string
+          recipient_id: string
+          task_id: string
+          times_notified?: number
+        }
+        Update: {
+          due_at?: string
+          last_notified_at?: string
+          manager_id?: string | null
+          manager_notification_id?: string | null
+          manager_notified_at?: string | null
+          notification_id?: string | null
+          notified_at?: string
+          recipient_id?: string
+          task_id?: string
+          times_notified?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_overdue_notices_manager_id_fkey"
+            columns: ["manager_id"]
+            isOneToOne: false
+            referencedRelation: "focus_summary"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "task_overdue_notices_manager_id_fkey"
+            columns: ["manager_id"]
+            isOneToOne: false
+            referencedRelation: "person_display"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_overdue_notices_manager_id_fkey"
+            columns: ["manager_id"]
+            isOneToOne: false
+            referencedRelation: "team_directory"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_overdue_notices_manager_id_fkey"
+            columns: ["manager_id"]
+            isOneToOne: false
+            referencedRelation: "team_load_summary"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "task_overdue_notices_manager_id_fkey"
+            columns: ["manager_id"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_overdue_notices_manager_notification_id_fkey"
+            columns: ["manager_notification_id"]
+            isOneToOne: false
+            referencedRelation: "notifications"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "task_overdue_notices_notification_id_fkey"
             columns: ["notification_id"]
@@ -11690,6 +11845,104 @@ export type Database = {
           },
           {
             foreignKeyName: "task_relations_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      task_stale_notices: {
+        Row: {
+          last_notified_at: string
+          notification_id: string | null
+          notified_at: string
+          quiet_since: string
+          recipient_id: string
+          task_id: string
+        }
+        Insert: {
+          last_notified_at?: string
+          notification_id?: string | null
+          notified_at?: string
+          quiet_since: string
+          recipient_id: string
+          task_id: string
+        }
+        Update: {
+          last_notified_at?: string
+          notification_id?: string | null
+          notified_at?: string
+          quiet_since?: string
+          recipient_id?: string
+          task_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_stale_notices_notification_id_fkey"
+            columns: ["notification_id"]
+            isOneToOne: false
+            referencedRelation: "notifications"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_stale_notices_recipient_id_fkey"
+            columns: ["recipient_id"]
+            isOneToOne: false
+            referencedRelation: "focus_summary"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "task_stale_notices_recipient_id_fkey"
+            columns: ["recipient_id"]
+            isOneToOne: false
+            referencedRelation: "person_display"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_stale_notices_recipient_id_fkey"
+            columns: ["recipient_id"]
+            isOneToOne: false
+            referencedRelation: "team_directory"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_stale_notices_recipient_id_fkey"
+            columns: ["recipient_id"]
+            isOneToOne: false
+            referencedRelation: "team_load_summary"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "task_stale_notices_recipient_id_fkey"
+            columns: ["recipient_id"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_stale_notices_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "binned_tasks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_stale_notices_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "routine_occurrence_outcomes"
+            referencedColumns: ["task_id"]
+          },
+          {
+            foreignKeyName: "task_stale_notices_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "task_overview"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_stale_notices_task_id_fkey"
             columns: ["task_id"]
             isOneToOne: false
             referencedRelation: "tasks"
@@ -12063,6 +12316,7 @@ export type Database = {
           description: string | null
           due_at: string | null
           due_is_date_only: boolean
+          due_push_count: number
           focus_bucket: Database["public"]["Enums"]["focus_bucket"] | null
           id: string
           is_mandatory: boolean
@@ -12078,6 +12332,8 @@ export type Database = {
           progress_percent: number
           purged_at: string | null
           purged_by: string | null
+          requester_department_id: string | null
+          requester_name: string | null
           review_at: string | null
           review_status: Database["public"]["Enums"]["review_status"]
           reviewer_id: string | null
@@ -12120,6 +12376,7 @@ export type Database = {
           description?: string | null
           due_at?: string | null
           due_is_date_only?: boolean
+          due_push_count?: number
           focus_bucket?: Database["public"]["Enums"]["focus_bucket"] | null
           id?: string
           is_mandatory?: boolean
@@ -12135,6 +12392,8 @@ export type Database = {
           progress_percent?: number
           purged_at?: string | null
           purged_by?: string | null
+          requester_department_id?: string | null
+          requester_name?: string | null
           review_at?: string | null
           review_status?: Database["public"]["Enums"]["review_status"]
           reviewer_id?: string | null
@@ -12177,6 +12436,7 @@ export type Database = {
           description?: string | null
           due_at?: string | null
           due_is_date_only?: boolean
+          due_push_count?: number
           focus_bucket?: Database["public"]["Enums"]["focus_bucket"] | null
           id?: string
           is_mandatory?: boolean
@@ -12192,6 +12452,8 @@ export type Database = {
           progress_percent?: number
           purged_at?: string | null
           purged_by?: string | null
+          requester_department_id?: string | null
+          requester_name?: string | null
           review_at?: string | null
           review_status?: Database["public"]["Enums"]["review_status"]
           reviewer_id?: string | null
@@ -12489,6 +12751,13 @@ export type Database = {
             columns: ["purged_by"]
             isOneToOne: false
             referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tasks_requester_department_id_fkey"
+            columns: ["requester_department_id"]
+            isOneToOne: false
+            referencedRelation: "departments"
             referencedColumns: ["id"]
           },
           {
@@ -13539,6 +13808,8 @@ export type Database = {
           parent_task_id: string | null
           recommendation_reason: string
           recommended_destination: Database["public"]["Enums"]["capture_destination"]
+          requester_department_id: string | null
+          requester_name: string | null
           resolved_at: string | null
           status: Database["public"]["Enums"]["capture_status"]
           success_measure: string | null
@@ -13570,6 +13841,8 @@ export type Database = {
           parent_task_id?: string | null
           recommendation_reason: string
           recommended_destination: Database["public"]["Enums"]["capture_destination"]
+          requester_department_id?: string | null
+          requester_name?: string | null
           resolved_at?: string | null
           status?: Database["public"]["Enums"]["capture_status"]
           success_measure?: string | null
@@ -13601,6 +13874,8 @@ export type Database = {
           parent_task_id?: string | null
           recommendation_reason?: string
           recommended_destination?: Database["public"]["Enums"]["capture_destination"]
+          requester_department_id?: string | null
+          requester_name?: string | null
           resolved_at?: string | null
           status?: Database["public"]["Enums"]["capture_status"]
           success_measure?: string | null
@@ -13707,6 +13982,133 @@ export type Database = {
             columns: ["parent_task_id"]
             isOneToOne: false
             referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "work_captures_requester_department_id_fkey"
+            columns: ["requester_department_id"]
+            isOneToOne: false
+            referencedRelation: "departments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      work_log_entries: {
+        Row: {
+          created_at: string
+          done_on: string
+          effort_minutes: number
+          id: string
+          logged_by: string
+          note: string | null
+          removed_at: string | null
+          removed_by: string | null
+          requester_department_id: string | null
+          requester_name: string | null
+          title: string
+        }
+        Insert: {
+          created_at?: string
+          done_on: string
+          effort_minutes: number
+          id?: string
+          logged_by: string
+          note?: string | null
+          removed_at?: string | null
+          removed_by?: string | null
+          requester_department_id?: string | null
+          requester_name?: string | null
+          title: string
+        }
+        Update: {
+          created_at?: string
+          done_on?: string
+          effort_minutes?: number
+          id?: string
+          logged_by?: string
+          note?: string | null
+          removed_at?: string | null
+          removed_by?: string | null
+          requester_department_id?: string | null
+          requester_name?: string | null
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "work_log_entries_logged_by_fkey"
+            columns: ["logged_by"]
+            isOneToOne: false
+            referencedRelation: "focus_summary"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "work_log_entries_logged_by_fkey"
+            columns: ["logged_by"]
+            isOneToOne: false
+            referencedRelation: "person_display"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "work_log_entries_logged_by_fkey"
+            columns: ["logged_by"]
+            isOneToOne: false
+            referencedRelation: "team_directory"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "work_log_entries_logged_by_fkey"
+            columns: ["logged_by"]
+            isOneToOne: false
+            referencedRelation: "team_load_summary"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "work_log_entries_logged_by_fkey"
+            columns: ["logged_by"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "work_log_entries_removed_by_fkey"
+            columns: ["removed_by"]
+            isOneToOne: false
+            referencedRelation: "focus_summary"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "work_log_entries_removed_by_fkey"
+            columns: ["removed_by"]
+            isOneToOne: false
+            referencedRelation: "person_display"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "work_log_entries_removed_by_fkey"
+            columns: ["removed_by"]
+            isOneToOne: false
+            referencedRelation: "team_directory"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "work_log_entries_removed_by_fkey"
+            columns: ["removed_by"]
+            isOneToOne: false
+            referencedRelation: "team_load_summary"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "work_log_entries_removed_by_fkey"
+            columns: ["removed_by"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "work_log_entries_requester_department_id_fkey"
+            columns: ["requester_department_id"]
+            isOneToOne: false
+            referencedRelation: "departments"
             referencedColumns: ["id"]
           },
         ]
@@ -17250,6 +17652,21 @@ export type Database = {
         }
         Returns: Json
       }
+      follow_through_summary: {
+        Args: { p_days?: number }
+        Returns: {
+          active_no_due: number
+          active_stale: number
+          completed_on_time: number
+          completed_with_due: number
+          dates_pushed: number
+          full_name: string
+          logged_jobs: number
+          logged_minutes: number
+          open_overdue: number
+          person_id: string
+        }[]
+      }
       generate_routine_occurrences: {
         Args: { p_through?: string }
         Returns: Json
@@ -17269,6 +17686,18 @@ export type Database = {
           p_idempotency_key?: string
           p_milestone_id?: string
           p_task_id: string
+        }
+        Returns: Json
+      }
+      log_done_work: {
+        Args: {
+          p_done_on: string
+          p_effort_minutes: number
+          p_idempotency_key?: string
+          p_note?: string
+          p_requester_department_id?: string
+          p_requester_name?: string
+          p_title: string
         }
         Returns: Json
       }
@@ -17294,10 +17723,12 @@ export type Database = {
         Returns: Json
       }
       notify_overdue_work: { Args: { p_task_ids?: string[] }; Returns: Json }
+      notify_stale_work: { Args: { p_task_ids?: string[] }; Returns: Json }
       notify_steps_due_tomorrow: {
         Args: { p_task_ids?: string[] }
         Returns: Json
       }
+      notify_work_due_soon: { Args: { p_task_ids?: string[] }; Returns: Json }
       pause_task: {
         Args: {
           p_expected_version: number
@@ -17467,6 +17898,10 @@ export type Database = {
       }
       remove_checklist_step: {
         Args: { p_idempotency_key?: string; p_item_id: string }
+        Returns: Json
+      }
+      remove_logged_work: {
+        Args: { p_entry_id: string; p_idempotency_key?: string }
         Returns: Json
       }
       remove_meeting_queue_item: {
@@ -17641,6 +18076,16 @@ export type Database = {
           p_active: boolean
           p_idempotency_key?: string
           p_template_id: string
+        }
+        Returns: Json
+      }
+      set_task_requester: {
+        Args: {
+          p_department_id: string
+          p_expected_version: number
+          p_idempotency_key?: string
+          p_requester_name: string
+          p_task_id: string
         }
         Returns: Json
       }
@@ -17889,6 +18334,9 @@ export type Database = {
         | "work_purpose_set"
         | "routine_not_required_withdrawn"
         | "update_requested"
+        | "work_logged"
+        | "work_log_removed"
+        | "task_requester_set"
       barrier_action_type:
         | "decision"
         | "approval"
@@ -18270,6 +18718,9 @@ export const Constants = {
         "work_purpose_set",
         "routine_not_required_withdrawn",
         "update_requested",
+        "work_logged",
+        "work_log_removed",
+        "task_requester_set",
       ],
       barrier_action_type: [
         "decision",

@@ -18,8 +18,16 @@ import { runWeeklySummaryWorker } from '@/server/workers/weekly-summary';
  * guarantee working. `global-setup.ts` resets the database once before the
  * suite instead.
  */
+/**
+ * v329 — work cannot be started without a due date, so the fixtures these
+ * activation tests start carry one: a week ahead, overridable.
+ */
 async function fixture(person: Parameters<typeof createTask>[0], overrides = {}) {
-  return createTask(person, overrides);
+  return createTask(person, {
+    due_at: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+    due_is_date_only: false,
+    ...overrides,
+  });
 }
 
 type Rpc = Record<string, unknown> & { ok: boolean; code: string };

@@ -212,6 +212,44 @@ export async function setWorkPurpose(input: z.input<typeof workPurposeSchema>) {
   );
 }
 
+const requesterSchema = z.object({
+  taskId: uuid,
+  expectedVersion: z.number().int().positive(),
+  departmentId: uuid.nullish(),
+  requesterName: z.string().trim().max(120).nullish(),
+  idempotencyKey,
+});
+
+/**
+ * v329 — records who asked for a piece of work: a department, a name, or both.
+ *
+ * Support work done for somebody else is invisible unless it says who it was
+ * for, and that is the record that lets it be counted. Editable by anyone who
+ * may edit the work, and audited.
+ */
+export async function setTaskRequester(input: z.input<typeof requesterSchema>) {
+  const parsed = requesterSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false as const,
+      code: 'validation_failed' as const,
+      message: 'Choose a department from the list, and keep the name to 120 characters.',
+    };
+  }
+
+  return callProcedure(
+    'set_task_requester',
+    {
+      p_task_id: parsed.data.taskId,
+      p_expected_version: parsed.data.expectedVersion,
+      p_department_id: parsed.data.departmentId ?? null,
+      p_requester_name: parsed.data.requesterName || null,
+      p_idempotency_key: parsed.data.idempotencyKey ?? null,
+    },
+    ['/work', '/today'],
+  );
+}
+
 const pauseSchema = z.object({
   taskId: uuid,
   expectedVersion: z.number().int().positive(),

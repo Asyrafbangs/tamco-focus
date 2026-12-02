@@ -159,6 +159,13 @@ test('v153 a due date dragged to another day moves, and Undo moves it back', asy
 
     await item.dragTo(page.locator(`.day[data-date="${to}"]`));
 
+    // v329 - a drop on a later day asks why before anything moves.
+    const ask = page.getByRole('dialog', { name: 'Move due date' });
+    await expect(ask).toBeVisible();
+    expect(await localDueDate(taskId)).toBe(from);
+    await ask.getByLabel('Why is it moving later?').fill('Supplier moved the delivery');
+    await ask.getByRole('button', { name: 'Move', exact: true }).click();
+
     const toast = page.locator('.toast');
     await expect(toast).toContainText('Due date moved to');
     await expect(entryOn(page, to, title)).toBeVisible();
@@ -215,6 +222,9 @@ test('v153 Move to… moves a date without dragging', async ({ page }, testInfo)
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText(title);
     await dialog.getByLabel('New due date').fill(to);
+    // v329 - later, so the reason is asked for, and Move waits for it.
+    await expect(dialog.getByRole('button', { name: 'Move', exact: true })).toBeDisabled();
+    await dialog.getByLabel('Why is it moving later?').fill('Waiting on the contractor');
     await dialog.getByRole('button', { name: 'Move', exact: true }).click();
 
     await expect(page.locator('.toast')).toContainText('Due date moved to');
@@ -319,6 +329,11 @@ test('v153 a move made on a stale calendar is refused, and the calendar catches 
     const dropTarget = page.locator(`.day[data-date="${droppedOn}"]`);
     await dropTarget.scrollIntoViewIfNeeded();
     await entryOn(page, shownOn, title).dragTo(dropTarget);
+    // v329 - later than shown, so the reason comes first; the server then
+    // finds the calendar stale.
+    const ask = page.getByRole('dialog', { name: 'Move due date' });
+    await ask.getByLabel('Why is it moving later?').fill('Plan changed');
+    await ask.getByRole('button', { name: 'Move', exact: true }).click();
 
     // Refused, and said plainly — not quietly applied over their change.
     await expect(page.locator('.toast.error')).toContainText('changed while it was open');
@@ -363,6 +378,7 @@ test('v153 on a phone, Move to… is the way to move a date', async ({ page }, t
     const dialog = page.getByRole('dialog', { name: 'Move due date' });
     await expect(dialog).toBeVisible();
     await dialog.getByLabel('New due date').fill(to);
+    await dialog.getByLabel('Why is it moving later?').fill('Waiting on the contractor');
     await dialog.getByRole('button', { name: 'Move', exact: true }).click();
 
     await expect(page.locator('.toast')).toContainText('Due date moved to');

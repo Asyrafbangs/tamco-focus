@@ -236,6 +236,7 @@ export function PlanCalendar({
   const [draggingTaskId, setDraggingTaskId] = useState<string | null>(null);
   const [overDate, setOverDate] = useState<string | null>(null);
   const [moveTarget, setMoveTarget] = useState<Dragged | null>(null);
+  const [moveReason, setMoveReason] = useState('');
   const [moveOpen, setMoveOpen] = useState(false);
   const [moveDate, setMoveDate] = useState('');
 
@@ -313,7 +314,7 @@ export function PlanCalendar({
    */
 
   const moveTo = useCallback(
-    (item: PlanCalendarItem, fromDate: string, toDate: string) => {
+    (item: PlanCalendarItem, fromDate: string, toDate: string, reason?: string) => {
       const move = item.move;
       if (!move || !toDate || toDate === fromDate) return;
 
@@ -326,6 +327,7 @@ export function PlanCalendar({
           expectedVersion: move.version,
           dueValue: dueValueFor(toDate, move),
           dueIsDateOnly: move.dueIsDateOnly,
+          reason: reason?.trim() || null,
           idempotencyKey: crypto.randomUUID(),
         });
 
@@ -371,6 +373,9 @@ export function PlanCalendar({
         expectedVersion: offer.version,
         dueValue: dueValueFor(offer.fromDate, offer.move),
         dueIsDateOnly: offer.move.dueIsDateOnly,
+        // v329 - Undo can return a date to a later day, which needs a reason.
+        // This is the true one; the server ignores it when none is needed.
+        reason: 'Moved back with Undo on the Monthly Plan',
         idempotencyKey: crypto.randomUUID(),
       });
 
@@ -441,6 +446,18 @@ export function PlanCalendar({
     // Cleared here as well as on `dragend`: the move re-renders the item on
     // its new day, and a detached element's `dragend` never reaches React.
     endDrag();
+    /*
+     * v329 - a drop on a later day is a slipped commitment, which says why.
+     * It opens the same dialog "Move to…" uses, already on the dropped day,
+     * so the reason is asked in one place whichever way the move started.
+     */
+    if (date > source.fromDate) {
+      setMoveTarget({ item: source.item, fromDate: source.fromDate });
+      setMoveDate(date);
+      setMoveReason('');
+      setMoveOpen(true);
+      return;
+    }
     moveTo(source.item, source.fromDate, date);
   }
 
@@ -448,14 +465,16 @@ export function PlanCalendar({
     setFailure(null);
     setMoveTarget({ item, fromDate: date });
     setMoveDate(date);
+    setMoveReason('');
     setMoveOpen(true);
   }
 
   function submitMove(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!moveTarget || !moveDate || moveDate === moveTarget.fromDate) return;
+    if (moveDate > moveTarget.fromDate && !moveReason.trim()) return;
     setMoveOpen(false);
-    moveTo(moveTarget.item, moveTarget.fromDate, moveDate);
+    moveTo(moveTarget.item, moveTarget.fromDate, moveDate, moveReason);
   }
 
   function renderDay(day: PlanCalendarDay) {
@@ -628,6 +647,22 @@ export function PlanCalendar({
                 />
                 {movingTime && <small>It keeps its time, {movingTime}.</small>}
               </div>
+              {moveDate > moveTarget.fromDate && (
+                <div className="field">
+                  <label htmlFor="plan-move-reason">Why is it moving later?</label>
+                  <textarea
+                    id="plan-move-reason"
+                    rows={2}
+                    maxLength={1000}
+                    required
+                    value={moveReason}
+                    onChange={(event) => setMoveReason(event.target.value)}
+                  />
+                  <small className="form-hint">
+                    One line is enough. Your manager and anybody waiting on this work see it.
+                  </small>
+                </div>
+              )}
             </div>
             <div className="modal-foot">
               <button type="button" className="btn" onClick={() => setMoveOpen(false)}>
@@ -636,7 +671,12 @@ export function PlanCalendar({
               <button
                 type="submit"
                 className="btn primary"
-                disabled={busy || !moveDate || moveDate === moveTarget.fromDate}
+                disabled={
+                  busy ||
+                  !moveDate ||
+                  moveDate === moveTarget.fromDate ||
+                  (moveDate > moveTarget.fromDate && !moveReason.trim())
+                }
                 aria-busy={busy}
               >
                 Move

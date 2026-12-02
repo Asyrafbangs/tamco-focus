@@ -14,6 +14,7 @@ import {
   getStepsIOwe,
   getStepsOthersOwe,
   getTeamDirectory,
+  getDepartmentOptions,
 } from '@/server/queries';
 import { getGoalExceptions, getMyGoals } from '@/server/goal-queries';
 import { getAssignablePeople } from '@/server/actions/assignment-actions';
@@ -21,6 +22,7 @@ import { getAssignablePeople } from '@/server/actions/assignment-actions';
 import { CaptureWork } from '../capture/CaptureWork';
 
 import { MyDayNeedsAttentionSummary } from './MyDayNeedsAttentionSummary';
+import { QuickUpdate } from './QuickUpdate';
 
 /**
  * My Day (section 9, v188).
@@ -159,6 +161,7 @@ export default async function TodayPage({
     teamDirectory,
     stepsOthersOwe,
     stepsIOwe,
+    departments,
   ] = await Promise.all([
     getMyTasks(profile.id),
     getDisplaySettings(),
@@ -174,6 +177,8 @@ export default async function TodayPage({
     // The steps this person owes: anything late, and a month ahead, which the
     // attention window never reaches.
     getStepsIOwe(profile.id, 31),
+    // v329 - "Requested by" on New Work. Only when Capture is open.
+    params.capture === '1' ? getDepartmentOptions() : Promise.resolve([]),
   ]);
 
   const now = new Date();
@@ -211,7 +216,24 @@ export default async function TodayPage({
 
   const activeCount = tasks.filter((task) => task.status === 'active').length;
   const availableCount = tasks.filter((task) => task.status === 'backlog').length;
-  const staleCount = tasks.filter((task) => task.isStale).length;
+  /*
+   * v329 - quiet work and undated work, listed rather than counted. A number
+   * says something is wrong; a list with a box beside each line lets it be put
+   * right from here. Own work only: My Day is the owner's view.
+   */
+  const staleTasks = tasks
+    .filter((task) => task.isStale && task.primaryOwnerId === profile.id)
+    .sort((a, b) => a.lastMeaningfulUpdateAt.localeCompare(b.lastMeaningfulUpdateAt));
+  const staleCount = staleTasks.length;
+  const undatedActive = tasks.filter(
+    (task) =>
+      task.status === 'active' &&
+      task.dueAt === null &&
+      task.workClass !== 'routine_occurrence' &&
+      task.primaryOwnerId === profile.id,
+  );
+  const daysSince = (iso: string) =>
+    Math.max(0, Math.floor((now.getTime() - new Date(iso).getTime()) / 86_400_000));
   const goalWeight = activeGoals.reduce((total, goal) => total + goal.weightPercent, 0);
   const weightedGoalProgress = goalWeight
     ? Math.round(
@@ -239,6 +261,10 @@ export default async function TodayPage({
         <div className="actions">
           <Link href="/work" className="btn ghost">
             My Focus
+          </Link>
+          {/* v329 - small work already done goes on the record in one step. */}
+          <Link href="/log" className="btn ghost">
+            Log done work
           </Link>
           <Link href="/today?capture=1" className="btn primary">
             ＋ New Work
@@ -329,6 +355,73 @@ export default async function TodayPage({
         </section>
       ) : null}
 
+      {staleTasks.length > 0 ? (
+        <section
+          id="day-stale"
+          className="card coming day-section"
+          aria-labelledby="day-stale-heading"
+        >
+          <div className="sectionhead">
+            <div>
+              <h3 id="day-stale-heading">
+                Needs an update <span className="day-section-count">{staleTasks.length}</span>
+              </h3>
+              <p>
+                No update for {settings.staleThresholdDays} days or more. One line is enough: what
+                changed, and what happens next.
+              </p>
+            </div>
+          </div>
+          <div className="day-card-list">
+            {staleTasks.map((task) => (
+              <div key={task.id} className="today-item day-card stale-row">
+                <div className="today-copy">
+                  <Link href={taskDrawerHref(task.id, '/today')}>
+                    <strong>{task.title}</strong>
+                  </Link>
+                  <span className="day-card-headline">
+                    Last update {daysSince(task.lastMeaningfulUpdateAt)} days ago
+                  </span>
+                  <QuickUpdate taskId={task.id} title={task.title} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {undatedActive.length > 0 ? (
+        <section className="card coming day-section" aria-labelledby="day-undated-heading">
+          <div className="sectionhead">
+            <div>
+              <h3 id="day-undated-heading">
+                Started without a date{' '}
+                <span className="day-section-count">{undatedActive.length}</span>
+              </h3>
+              <p>Nothing can remind you about these until they have one. Open each and set it.</p>
+            </div>
+          </div>
+          <div className="day-card-list">
+            {undatedActive.map((task) => (
+              <Link
+                key={task.id}
+                href={taskDrawerHref(task.id, '/today')}
+                className="today-item interactive-row day-card"
+                style={{ textDecoration: 'none', color: 'inherit' }}
+              >
+                <div className="today-copy">
+                  <strong>{task.title}</strong>
+                  <span className="day-card-headline">No due date · Set one</span>
+                </div>
+                <span className="day-card-chevron" aria-hidden="true">
+                  ›
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       {/*
         A compact workload summary, and the two counts that name a list go to
         it.
@@ -355,10 +448,10 @@ export default async function TodayPage({
             <strong>{availableCount}</strong> available
           </Link>
           {staleCount > 0 && (
-            <span className="summary-item">
+            <a href="#day-stale" className="summary-item summary-link">
               <span className="summary-dot amber" aria-hidden="true" />
               <strong>{staleCount}</strong> without a recent update
-            </span>
+            </a>
           )}
         </div>
       )}
@@ -398,6 +491,7 @@ export default async function TodayPage({
           assignablePeople={assignablePeople}
           teamDirectory={teamDirectory}
           viewerName={profile.full_name}
+          departments={departments}
         />
       )}
     </>

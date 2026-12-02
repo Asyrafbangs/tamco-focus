@@ -35,6 +35,10 @@ test.describe('v180 assignment from New Work', () => {
     await open(page, '/today?capture=1');
     await page.getByLabel('What needs to be done?').fill(title);
     await page.getByLabel('Completion evidence').selectOption('file');
+    // v329 - assigned work carries a date, because its owner cannot start it without one.
+    await page
+      .getByLabel('Due date')
+      .fill(new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10));
     await page.getByLabel('Primary owner').selectOption({ label: 'Amer Hakim' });
     await page.getByText('Add details').click();
     await page.getByLabel('Attach files').setInputFiles({

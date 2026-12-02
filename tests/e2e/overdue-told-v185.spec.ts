@@ -218,7 +218,8 @@ test('v185 pushing a late due date back tells the manager, and the owner hears a
     await page.getByRole('button', { name: 'Change due date' }).click();
     const editor = page.getByRole('dialog', { name: 'Edit due date' });
     await editor.getByLabel('New due date').fill(localDate(5));
-    await editor.getByLabel('Reason (optional)').fill('Vendor delivery moved');
+    // v329 - required for a later day, and labelled as the question it is.
+    await editor.getByLabel('Why is it moving later?').fill('Vendor delivery moved');
     await editor.getByRole('button', { name: 'Save' }).click();
     await expect(editor).toHaveCount(0);
     await expect(drawer.locator('.task-status-line')).not.toContainText('Overdue');

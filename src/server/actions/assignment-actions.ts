@@ -84,6 +84,18 @@ export async function assignWork(
     };
   }
 
+  /*
+   * v329 - assigned work cannot be started without a date, and the person it
+   * is assigned to did not choose it. Whoever assigns it says when it is due.
+   */
+  if (!parsed.data.dueDate) {
+    return {
+      ok: false,
+      code: 'validation_failed',
+      message: 'Give the work a due date. The person you assign it to cannot start it without one.',
+    };
+  }
+
   // Dates arrive as calendar days. They are stored as the END of that day in
   // the organisation's time zone, so "due 14 Aug" is not quietly overdue at
   // 00:01 for somebody in a different zone.

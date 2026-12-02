@@ -76,7 +76,9 @@ function moveDue(client: SupabaseClient, taskId: string, version: number | null,
     p_expected_version: version,
     p_new_due_at: dueAt,
     p_due_is_date_only: true,
-    p_reason: null,
+    // v329 - a later day needs a reason. The calendar asks for one, and its
+    // Undo sends this kind of plain statement.
+    p_reason: 'Moved on the Monthly Plan',
     p_idempotency_key: null,
   });
 }

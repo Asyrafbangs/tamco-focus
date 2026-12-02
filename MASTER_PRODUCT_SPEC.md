@@ -2655,3 +2655,37 @@ are in `docs/esh-finding-management-impact-map.md`.
    submitted correction, accepts it with a recorded method — closing the finding when nothing is
    left open — or asks for more and decides the deadline out loud. Reopening, a new due date and
    a new owner are ESH's own recorded acts, never inferred from a message.
+
+
+## V329 — Follow-through (2 December 2026)
+
+Product Owner audit, 2 December 2026: deadlines missed with nobody reminded first, dates left
+unchanged after plans slipped, work without updates, and small support work never recorded.
+Approved: "fix every gap".
+
+1. **Reminders before the date.** The owner is reminded a configurable number of working days ahead
+   (default 2, Monday to Friday) and on the due day. Honours "Due-today and selection deadlines";
+   mandatory work is never silenced.
+2. **Overdue repeats and escalates.** The owner is told again every N days (default 3) while the same
+   date stands; the reporting manager is told once after N days late (default 3). Each is 0 to switch
+   off. A new date is a new commitment.
+3. **Quiet work is nudged.** Active work with no update for the stale threshold sends a "No update
+   for a while" notice, again every threshold while quiet. An update answers it. Switchable.
+4. **A later date needs a reason.** Moving a due date to a later calendar day requires a reason,
+   wherever it is moved from (drawer, Quick Action, Monthly Plan). Earlier, same day, and the first
+   date need none. Every push is counted and shown ("Moved later N times"); the manager's notice
+   names the move number from the second.
+5. **No start without a date.** Work cannot become Active without a due date, except routine
+   occurrences. Start work asks for it in place. A Quick Action captured without a date is due
+   today; urgent mandatory work without one is due today; a contribution inherits its work's date.
+   Assigning work requires a date.
+6. **Who asked.** Optional department and name on New Work and in the task's Details.
+7. **Log done work.** Finished small work is recorded in one step: what, day (today back to 60
+   days), time (15 min to a full day), for whom, note. Not a task. Seen by the person and whoever may
+   see their work; removable only by its author; audited.
+8. **My Day** lists quiet work with a one-line update, and active work without a date.
+9. **My Team › Follow-through** shows per person, over 90 days: finished on time (of those with a
+   date), overdue now, no recent update, started without a date, dates moved later, small work
+   logged. Counts, not a score, ordered by name.
+10. **Weekly email.** Team needs attention adds quiet work and dates moved later; the person and the
+    manager see logged small work.

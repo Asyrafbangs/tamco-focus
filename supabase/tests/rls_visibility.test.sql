@@ -339,7 +339,8 @@ select pg_temp.act_as(pg_temp.uid('izzah'));
  */
 select pg_temp.reset_role();
 
-insert into public.tasks (id, title, work_class, origin, status, primary_owner_id, created_by)
+-- v329 - work cannot start without a due date, so the fixture carries one.
+insert into public.tasks (id, title, work_class, origin, status, primary_owner_id, created_by, due_at)
 values (
   '0f0c0000-0000-4000-a000-0000000000a1',
   'pgTAP fixture — Izzah activates her own work',
@@ -347,9 +348,10 @@ values (
   'self_initiated',
   'backlog',
   pg_temp.uid('izzah'),
-  pg_temp.uid('izzah'))
+  pg_temp.uid('izzah'),
+  now() + interval '7 days')
 on conflict (id) do update
-  set status = 'backlog', version = public.tasks.version + 1;
+  set status = 'backlog', due_at = now() + interval '7 days', version = public.tasks.version + 1;
 
 select pg_temp.act_as(pg_temp.uid('izzah'));
 
