@@ -147,7 +147,12 @@ async function main() {
   const client = storageClient(target);
 
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const directory = process.env.TAMCO_BACKUP_DIR ?? join(repoRoot, '..', 'tamco-focus-backups');
+  // v330 - `.env.example` carries `TAMCO_BACKUP_DIR=` empty, and an empty
+  // string is not nullish: `??` kept it, it resolved to the repository itself,
+  // and every hosted backup was refused until the variable was set by hand.
+  // Empty means unset.
+  const directory =
+    process.env.TAMCO_BACKUP_DIR?.trim() || join(repoRoot, '..', 'tamco-focus-backups');
   assertOutsideRepository(directory, repoRoot);
   mkdirSync(directory, { recursive: true });
   assertOutsideRepository(realpathSync(directory), realpathSync(repoRoot));
