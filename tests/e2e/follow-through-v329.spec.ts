@@ -141,7 +141,14 @@ test.describe('v329 follow-through', () => {
       const box = section.getByLabel(`Update on ${task.title}`);
       await box.fill('Quotes received, choosing a contractor on Friday.');
       await section.getByRole('button', { name: 'Post' }).first().click();
-      await expect(section.getByText('Update posted.')).toBeVisible();
+      /*
+       * The confirmation is the work leaving the list: the update makes it no
+       * longer quiet, and My Day refreshes without it. "Update posted." shows
+       * only until that refresh lands, and when this is the only quiet work
+       * the whole section goes with it, so it is not something to wait for
+       * (it raced on CI, where the refresh is faster).
+       */
+      await expect(page.locator('#day-stale', { hasText: task.title })).toHaveCount(0);
 
       await expect
         .poll(async () => {
