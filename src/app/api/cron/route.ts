@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 
 import type { Database } from '@/lib/database.types';
 import { orgConfig } from '@/lib/env';
+import { DATABASE_JOBS, runScheduledJob, type JobResult } from '@/server/workers/scheduled-jobs';
 
 /**
  * Scheduled work, run by the platform rather than by a developer's PC.
@@ -39,11 +40,7 @@ import { orgConfig } from '@/lib/env';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-interface RunResult {
-  worker: string;
-  ok: boolean;
-  detail: string;
-}
+type RunResult = JobResult;
 
 function unauthorised() {
   // Deliberately terse: a scheduled endpoint should not describe itself to
@@ -78,222 +75,12 @@ export async function GET(request: Request) {
   let transportName = 'unresolved';
 
   /*
-   * Routine occurrences.
-   *
-   * `generate_routine_occurrences` is idempotent for a given date, so running
-   * it twice in a day is harmless and running it late still catches up. That
-   * property is what makes a once-daily schedule safe.
+   * v330 - every database job, in order, through one runner. The list and the
+   * reason for its order live in `scheduled-jobs.ts`; a failed job is a result,
+   * never an exception that would stop the jobs after it.
    */
-  try {
-    /*
-     * No horizon argument.
-     *
-     * This used to pass `p_through: today`, which overrode the procedure's own
-     * default of `current_date + 14` and collapsed the lead to nothing. An
-     * occurrence could then only be created on the morning it was already due:
-     * the Upcoming tab was permanently empty, the calendar showed a routine
-     * for the first time on the day itself, and a schedule set up for next
-     * month read "nothing scheduled yet" right up until it was late.
-     *
-     * The default is the configured lead, so this asks for it by not asking.
-     */
-    const { data, error } = await client.rpc('generate_routine_occurrences', {});
-    if (error) throw new Error(error.message);
-    results.push({
-      worker: 'routine_occurrences',
-      ok: true,
-      detail: JSON.stringify(data ?? {}),
-    });
-  } catch (error) {
-    // The message, never the payload: a failure here must not spill work
-    // content into a platform log (instruction section 42).
-    const detail = error instanceof Error ? error.message : 'unknown error';
-    console.error(`[cron] routine occurrence generation failed: ${detail}`);
-    results.push({ worker: 'routine_occurrences', ok: false, detail });
-  }
-
-  /*
-   * v158 - steps past their date, told to the person who owes them.
-   *
-   * Before the email drain below, so a notice raised this morning goes out in
-   * this run rather than tomorrow's. Once per step and day it was due: the
-   * procedure keys every notice, so a second firing adds nothing for a step
-   * already told.
-   */
-  try {
-    const { data, error } = await client.rpc('notify_overdue_contributions', {});
-    if (error) throw new Error(error.message);
-    results.push({
-      worker: 'overdue_contributions',
-      ok: true,
-      detail: JSON.stringify(data ?? {}),
-    });
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : 'unknown error';
-    console.error(`[cron] overdue contribution notices failed: ${detail}`);
-    results.push({ worker: 'overdue_contributions', ok: false, detail });
-  }
-
-  /*
-   * v190 - steps due tomorrow, reminded to the person who owes them, by bell
-   * and email. Once per step and due date, so a second firing adds nothing.
-   * Also before the email drain.
-   */
-  try {
-    const { data, error } = await client.rpc('notify_steps_due_tomorrow', {});
-    if (error) throw new Error(error.message);
-    results.push({ worker: 'steps_due_tomorrow', ok: true, detail: JSON.stringify(data ?? {}) });
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : 'unknown error';
-    console.error(`[cron] step due-tomorrow reminders failed: ${detail}`);
-    results.push({ worker: 'steps_due_tomorrow', ok: false, detail });
-  }
-
-  /*
-   * v185 - the owner's own late work, told once per due date. Several at once
-   * are one notice. Also before the email drain, for the same reason.
-   */
-  try {
-    const { data, error } = await client.rpc('notify_overdue_work', {});
-    if (error) throw new Error(error.message);
-    results.push({ worker: 'overdue_work', ok: true, detail: JSON.stringify(data ?? {}) });
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : 'unknown error';
-    console.error(`[cron] overdue work notices failed: ${detail}`);
-    results.push({ worker: 'overdue_work', ok: false, detail });
-  }
-
-  /*
-   * v329 - the owner's work coming due: a reminder a set number of working
-   * days ahead, and on the day itself. Before the email drain, so this
-   * morning's reminders leave this morning. Once per task, due date and stage.
-   */
-  try {
-    const { data, error } = await client.rpc('notify_work_due_soon', {});
-    if (error) throw new Error(error.message);
-    results.push({ worker: 'work_due_soon', ok: true, detail: JSON.stringify(data ?? {}) });
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : 'unknown error';
-    console.error(`[cron] due-soon reminders failed: ${detail}`);
-    results.push({ worker: 'work_due_soon', ok: false, detail });
-  }
-
-  /*
-   * v329 - active work that has gone quiet. On working days only, again every
-   * stale threshold while it stays quiet. Also before the email drain.
-   */
-  try {
-    const { data, error } = await client.rpc('notify_stale_work', {});
-    if (error) throw new Error(error.message);
-    results.push({ worker: 'stale_work', ok: true, detail: JSON.stringify(data ?? {}) });
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : 'unknown error';
-    console.error(`[cron] stale work reminders failed: ${detail}`);
-    results.push({ worker: 'stale_work', ok: false, detail });
-  }
-
-  /*
-   * v201 - Finding Management follow-up. The procedure records each trigger
-   * before it queues mail, so reruns and recovery after downtime are safe.
-   * It runs before the mail drain below so today's reminders can leave in
-   * this invocation.
-   */
-  try {
-    const { data, error } = await client.rpc('esh_run_followups', {});
-    if (error) throw new Error(error.message);
-    results.push({ worker: 'esh_followups', ok: true, detail: JSON.stringify(data ?? {}) });
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : 'unknown error';
-    console.error(`[cron] Finding Management follow-up failed: ${detail}`);
-    results.push({ worker: 'esh_followups', ok: false, detail });
-  }
-
-  /*
-   * v207 - gather the routine notices raised above into one letter each. It
-   * runs between the follow-up pass and the mail drain, so what was raised
-   * this morning leaves this morning, consolidated. Nothing urgent is gathered:
-   * assignments, replies and decisions were never queued as routine.
-   */
-  try {
-    const { runEshScanWorker } = await import('@/server/esh/scan');
-    const scan = await runEshScanWorker(client);
-    results.push({
-      worker: 'esh_scan',
-      ok: true,
-      detail: scan.skipped ? 'no scanner configured' : JSON.stringify(scan),
-    });
-  } catch (cause) {
-    const detail = cause instanceof Error ? cause.message : String(cause);
-    results.push({ worker: 'esh_scan', ok: false, detail });
-  }
-
-  /*
-   * v286 - the uploads that never finished. Agreed, half-arrived, never
-   * recorded: a row stuck in `uploading` and a private object nothing points
-   * at. Two hours is long enough that nothing in flight is touched and short
-   * enough that the bucket does not accumulate.
-   */
-  /*
-   * v288 - the public channel's own housekeeping: yesterday's rate-limit
-   * counters and any photo window that has expired. Both are authorisation or
-   * counters rather than records, and neither should outlive its purpose.
-   */
-  try {
-    const { data, error } = await client.rpc('esh_public_intake_sweep');
-    if (error) throw new Error(error.message);
-    results.push({ worker: 'esh_public_intake', ok: true, detail: JSON.stringify(data ?? {}) });
-  } catch (cause) {
-    const detail = cause instanceof Error ? cause.message : String(cause);
-    results.push({ worker: 'esh_public_intake', ok: false, detail });
-  }
-
-  try {
-    const { runEshOrphanWorker } = await import('@/server/esh/orphans');
-    const swept = await runEshOrphanWorker(client);
-    results.push({ worker: 'esh_orphans', ok: true, detail: JSON.stringify(swept) });
-  } catch (cause) {
-    const detail = cause instanceof Error ? cause.message : String(cause);
-    results.push({ worker: 'esh_orphans', ok: false, detail });
-  }
-
-  try {
-    const { data, error } = await client.rpc('esh_run_effectiveness_due');
-    if (error) throw new Error(error.message);
-    results.push({
-      worker: 'esh_effectiveness_due',
-      ok: true,
-      detail: JSON.stringify(data ?? {}),
-    });
-  } catch (cause) {
-    const detail = cause instanceof Error ? cause.message : String(cause);
-    results.push({ worker: 'esh_effectiveness_due', ok: false, detail });
-  }
-
-  try {
-    const { data, error } = await client.rpc('esh_build_digests', {});
-    if (error) throw new Error(error.message);
-    results.push({ worker: 'esh_digests', ok: true, detail: JSON.stringify(data ?? {}) });
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : 'unknown error';
-    console.error(`[cron] Finding Management digests failed: ${detail}`);
-    results.push({ worker: 'esh_digests', ok: false, detail });
-  }
-
-  /*
-   * v204 - capture each due weekly Finding report before draining mail. The
-   * procedure owns local-day/time evaluation and a run uniqueness key, so a
-   * repeated scheduler invocation cannot produce a second snapshot or email.
-   */
-  try {
-    const { data, error } = await client.rpc('esh_generate_weekly_reports', {});
-    if (error) throw new Error(error.message);
-    const outcome = (data ?? {}) as { ok?: boolean; message?: string };
-    if (!outcome.ok) throw new Error(outcome.message ?? 'report capture failed');
-    results.push({ worker: 'esh_weekly_reports', ok: true, detail: JSON.stringify(data ?? {}) });
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : 'unknown error';
-    console.error(`[cron] Finding Management weekly reports failed: ${detail}`);
-    results.push({ worker: 'esh_weekly_reports', ok: false, detail });
+  for (const job of DATABASE_JOBS) {
+    results.push(await runScheduledJob(job, client));
   }
 
   /*

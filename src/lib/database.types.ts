@@ -16116,6 +16116,7 @@ export type Database = {
           description: string | null
           due_at: string | null
           due_is_date_only: boolean | null
+          due_push_count: number | null
           evidence_count: number | null
           focus_bucket: Database["public"]["Enums"]["focus_bucket"] | null
           id: string | null
@@ -16137,6 +16138,9 @@ export type Database = {
           owner_name: string | null
           primary_owner_id: string | null
           progress_percent: number | null
+          requester_department_id: string | null
+          requester_department_name: string | null
+          requester_name: string | null
           review_at: string | null
           review_status: Database["public"]["Enums"]["review_status"] | null
           reviewer_id: string | null
@@ -16255,6 +16259,13 @@ export type Database = {
             columns: ["primary_owner_id"]
             isOneToOne: false
             referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tasks_requester_department_id_fkey"
+            columns: ["requester_department_id"]
+            isOneToOne: false
+            referencedRelation: "departments"
             referencedColumns: ["id"]
           },
           {

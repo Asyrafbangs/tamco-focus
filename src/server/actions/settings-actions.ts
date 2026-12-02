@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 
+import { orgSettingDefinition, parseOrgSettingValue } from '@/domain/org-settings';
+
 import { sanitiseTheme, type ThemeColors } from '@/lib/theme';
 
 import {
@@ -180,45 +182,22 @@ export async function updateMyPreferencesAction(
   return state;
 }
 
-const orgSettingParsers: Record<string, z.ZodType> = {
-  'focus.self_selection_allowed': z.boolean(),
-  'focus.urgency_requires_review_by': z.boolean(),
-  'focus.stale_update_threshold_days': z.number().int().min(1).max(90),
-  'review.request_changes_outcome': z.enum(['reopen_active', 'return_to_available']),
-  'review.target_days': z.number().int().min(1).max(90),
-  'routine.occurrence_lead_days': z.number().int().min(1).max(365),
-  'routine.ordinary_auto_archive': z.boolean(),
-  'alerts.barrier_escalation_hours': z.number().int().min(1).max(720),
-  // v329 - 0 switches each reminder off; the stale switch is a plain on/off.
-  'alerts.due_reminder_working_days': z.number().int().min(0).max(10),
-  'alerts.overdue_repeat_days': z.number().int().min(0).max(30),
-  'alerts.overdue_manager_after_days': z.number().int().min(0).max(30),
-  'alerts.stale_reminders': z.boolean(),
-  'day.upcoming_window_days': z.number().int().min(1).max(90),
-  'retention.completed_task_years': z.number().int().min(1).max(50),
-};
-
 export async function updateOrgSettingAction(
   _previous: SettingsActionState,
   formData: FormData,
 ): Promise<SettingsActionState> {
   await requireProfile();
   const key = String(formData.get('key') ?? '');
-  const parser = orgSettingParsers[key];
-  if (!parser) return initialError('That setting is not available here.');
+  // v330 - one definition of what Settings offers and accepts.
+  if (!orgSettingDefinition(key)) return initialError('That setting is not available here.');
 
-  const raw = String(formData.get('value') ?? '');
-  let decoded: unknown = raw;
-  if (raw === 'true' || raw === 'false') decoded = raw === 'true';
-  else if (/^-?\d+$/.test(raw)) decoded = Number(raw);
-
-  const parsed = parser.safeParse(decoded);
-  if (!parsed.success) return initialError('Enter a valid value for this setting.');
+  const parsed = parseOrgSettingValue(key, String(formData.get('value') ?? ''));
+  if (!parsed.ok) return initialError('Enter a valid value for this setting.');
 
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase
     .from('org_settings')
-    .update({ value: parsed.data })
+    .update({ value: parsed.value as never })
     .eq('key', key);
 
   if (error) {

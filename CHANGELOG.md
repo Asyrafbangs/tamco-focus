@@ -1,5 +1,41 @@
 # TAMCO Focus — Change Log
 
+## v330 Shared foundations — 3 December 2026
+
+From the architecture audit of 3 December 2026, which found the code sound but scattered: one rule
+written in many places, so every change touched many files and a later change could undo an earlier
+one unseen.
+
+- **One current copy of every database function.** A procedure is changed by copying its whole body
+  into a new migration (`change_task_due_date` has six copies), so its current text existed nowhere
+  in one piece. `supabase/schema/functions.sql` now holds the current definition of all 416
+  functions in `public` and `focus`, generated from the migrations by `npm run schema:functions`.
+  The Schema executes gate (`check:schema`, local and CI) fails when a migration changes a function
+  and the file was not regenerated, so a pull request shows the change as a diff of the real
+  definition, and a silent revert shows as removed lines.
+- **One working calendar.** `focus.is_working_day` reads the organisation calendar Finding
+  Management already keeps (v201), holidays included; `focus.working_days_between` counts with it.
+  v329's reminders no longer fall on a recorded public holiday.
+- **One way to notify about several pieces of work.** `focus.notify_about_work` titles by count,
+  lists three, adds "and N more", and links one piece of work. The three v329 reminder procedures use
+  it and `focus.alert_is_on` (v186) instead of each joining My Alerts. What they send is unchanged.
+- **The task read model carries the follow-through facts.** `task_overview` gains `due_push_count`
+  and who asked, appended so no column moves; the drawer's extra read is gone.
+- **The daily jobs are one ordered list and one runner** (`src/server/workers/scheduled-jobs.ts`),
+  replacing thirteen copied try/catch blocks in `/api/cron`.
+- **Settings has one registry** (`src/domain/org-settings.ts`) read by the page, the form control and
+  the server action. This fixes v329's "0 switches it off", which the old one-size number box (min 1)
+  would not accept, and gives each row a plain-English heading.
+- **The read helpers are split by read model** under `src/server/queries/` (18 files);
+  `src/server/queries.ts` re-exports exactly what it exported before, so no caller changed.
+- **The task drawer runs commands through `useTaskCommand`**: one place for the message line, the
+  refresh and how a refusal is worded.
+- The Jarvis evaluation outputs moved from the repository root to `evals/reports/`.
+
+Migration: `20261203001000_v330_shared_foundations.sql`. Tests: unit `scheduled-jobs-v330`,
+`org-settings-v330`, `task-command-v330`; integration `follow-through-v329` covers the replaced
+procedures.
+
 ## v329 Follow-through — 3 December 2026
 
 From the Product Owner's audit of 2 December 2026. The team still missed deadlines, left dates

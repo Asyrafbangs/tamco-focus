@@ -827,6 +827,13 @@ for the question at hand: an hour-old dump and `db push` reporting "Remote
 database is up to date" have both misled. Filenames are UTC; the machine runs
 UTC+8.
 
+**A migration that changes a function regenerates `supabase/schema/functions.sql`.**
+Run `npm run schema:functions` and read the diff before committing: it is the
+real current definition, and removed lines are behaviour the change takes away.
+`check:schema` fails in the local gate and in CI when the file is stale (v330).
+Procedures are still changed by replacing them whole in a new migration; copy
+the current text from that file, not from whichever migration you found first.
+
 **`supabase db push` sends whatever migration files are on disk,** committed or
 not. Ask for it only once the stage is committed and green.
 

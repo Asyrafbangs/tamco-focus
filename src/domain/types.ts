@@ -157,6 +157,12 @@ export interface TaskOverview {
   isOverdue: boolean;
   isStale: boolean;
 
+  /** v329/v330 — how often the due date moved later, and who asked for the work. */
+  duePushCount: number;
+  requesterDepartmentId: string | null;
+  requesterDepartmentName: string | null;
+  requesterName: string | null;
+
   openBarrierCount: number;
   checklistTotal: number;
   checklistCompleted: number;
