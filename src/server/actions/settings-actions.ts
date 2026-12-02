@@ -189,6 +189,11 @@ const orgSettingParsers: Record<string, z.ZodType> = {
   'routine.occurrence_lead_days': z.number().int().min(1).max(365),
   'routine.ordinary_auto_archive': z.boolean(),
   'alerts.barrier_escalation_hours': z.number().int().min(1).max(720),
+  // v329 - 0 switches each reminder off; the stale switch is a plain on/off.
+  'alerts.due_reminder_working_days': z.number().int().min(0).max(10),
+  'alerts.overdue_repeat_days': z.number().int().min(0).max(30),
+  'alerts.overdue_manager_after_days': z.number().int().min(0).max(30),
+  'alerts.stale_reminders': z.boolean(),
   'day.upcoming_window_days': z.number().int().min(1).max(90),
   'retention.completed_task_years': z.number().int().min(1).max(50),
 };

@@ -64,8 +64,11 @@ export function CaptureWork({
   assignablePeople = [],
   teamDirectory = [],
   viewerName = 'Me',
+  departments = [],
 }: {
   modal?: boolean;
+  /** v329 - for "Requested by". Empty hides the department list. */
+  departments?: Array<{ id: string; name: string }>;
   /** Non-empty only for a manager or administrator. */
   assignablePeople?: AssignablePerson[];
   /**
@@ -239,6 +242,17 @@ export function CaptureWork({
      */
     if (workType === 'routine') {
       router.push(`/work/routine?new=${encodeURIComponent(title.trim())}`);
+      return;
+    }
+
+    /*
+     * v329 - the person this is assigned to cannot start it without a date,
+     * so whoever assigns it gives one. Asked before anything is saved.
+     */
+    if (primaryOwnerId && canAssign && !chosenDate) {
+      setError(
+        'Give the work a due date. The person you assign it to cannot start it without one.',
+      );
       return;
     }
 
@@ -424,7 +438,48 @@ export function CaptureWork({
               value={chosenDate}
               onChange={(event) => setChosenDate(event.target.value)}
             />
-            <small>Leave this blank if there is no date yet.</small>
+            {/* v329 - work cannot start without a date, so say what happens
+                when this is left blank rather than let it surprise anybody. */}
+            <small>
+              Leave this blank if there is no date yet. A quick job with no date is due today, and
+              other work needs a date before it can start.
+            </small>
+          </div>
+
+          {/*
+            v329 - who asked. Optional, and on the main form because a question
+            behind a disclosure is not asked: support work for another
+            department is exactly the work that goes unrecorded.
+          */}
+          <div className="field capture-requester">
+            <label htmlFor="capture-requester-dept">
+              Requested by <span className="field-optional">Optional</span>
+            </label>
+            <div className="capture-requester-inputs">
+              {departments.length > 0 && (
+                <select
+                  id="capture-requester-dept"
+                  name="requesterDepartmentId"
+                  defaultValue=""
+                  aria-label="Department that asked"
+                >
+                  <option value="">No department</option>
+                  {departments.map((department) => (
+                    <option key={department.id} value={department.id}>
+                      {department.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <input
+                id={departments.length > 0 ? 'capture-requester-name' : 'capture-requester-dept'}
+                name="requesterName"
+                maxLength={120}
+                placeholder="Name (optional)"
+                aria-label="Who asked"
+              />
+            </div>
+            <small>Leave blank for work you started yourself.</small>
           </div>
 
           {/*

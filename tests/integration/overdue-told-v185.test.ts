@@ -210,7 +210,8 @@ describe('v185 — the owner is told their work is overdue', () => {
   it('tells again when a new due date passes too', async () => {
     const task = await work('amer', -2);
     await runOverdue(task.id);
-    const moved = await moveDue('amer', task.id, task.version, 3);
+    // v329 - a later day needs a reason.
+    const moved = await moveDue('amer', task.id, task.version, 3, 'Waiting for the contractor');
     expect(moved.ok).toBe(true);
     // Time passes: the new date is now behind us as well.
     await serviceClient()
@@ -244,7 +245,9 @@ describe('v185 — the owner is told their work is overdue', () => {
       .from('tasks')
       .update({ status: 'completed', completed_at: new Date().toISOString() })
       .eq('id', first.id);
-    expect((await moveDue('amer', second.id, second.version, 4)).ok).toBe(true);
+    expect((await moveDue('amer', second.id, second.version, 4, 'Parts arrive Monday')).ok).toBe(
+      true,
+    );
 
     const notices = await bell('amer', 'work_overdue');
     expect(notices).toHaveLength(2);
@@ -291,7 +294,7 @@ describe('v185 — a moved due date is told to the people it affects', () => {
 
   it('says nothing about lateness when the work was not yet due', async () => {
     const task = await work('amer', 2);
-    await moveDue('amer', task.id, task.version, 6);
+    await moveDue('amer', task.id, task.version, 6, 'Scope grew');
     const { data } = await serviceClient()
       .from('notifications')
       .select('body')
@@ -299,7 +302,9 @@ describe('v185 — a moved due date is told to the people it affects', () => {
       .eq('kind', 'due_date_changed')
       .eq('task_id', task.id);
     expect(data).toEqual([
-      { body: `Amer Hakim moved it from ${shortLabel(2)} to ${shortLabel(6)}.` },
+      {
+        body: `Amer Hakim moved it from ${shortLabel(2)} to ${shortLabel(6)}. Reason: "Scope grew".`,
+      },
     ]);
   });
 
@@ -318,7 +323,7 @@ describe('v185 — a moved due date is told to the people it affects', () => {
     const task = await work('amer', 4);
     const earlier = await moveDue('izzul', task.id, task.version, 2, 'Client brought it forward');
     expect(earlier.ok).toBe(true);
-    await moveDue('izzul', task.id, earlier.version, 7);
+    await moveDue('izzul', task.id, earlier.version, 7, 'Client pushed it back');
 
     const { data } = await serviceClient()
       .from('notifications')
@@ -335,14 +340,14 @@ describe('v185 — a moved due date is told to the people it affects', () => {
       {
         recipient_id: PEOPLE.amer.id,
         title: `Due date changed: ${task.title}`,
-        body: `Izzul Asyraf changed it from ${shortLabel(2)} to ${shortLabel(7)}.`,
+        body: `Izzul Asyraf changed it from ${shortLabel(2)} to ${shortLabel(7)}. Reason: "Client pushed it back".`,
       },
     ]);
   });
 
   it('tells a manager who also assigned the work once', async () => {
     const task = await work('amer', 1, { assigned_by: PEOPLE.izzul.id });
-    await moveDue('amer', task.id, task.version, 5);
+    await moveDue('amer', task.id, task.version, 5, 'Waiting for approval');
     const { count } = await serviceClient()
       .from('notifications')
       .select('id', { count: 'exact', head: true })
@@ -355,7 +360,7 @@ describe('v185 — a moved due date is told to the people it affects', () => {
   it('respects the manager’s alert being off', async () => {
     await alertsOff('izzul');
     const task = await work('amer', 1);
-    await moveDue('amer', task.id, task.version, 5);
+    expect((await moveDue('amer', task.id, task.version, 5, 'Waiting for approval')).ok).toBe(true);
     const { count } = await serviceClient()
       .from('notifications')
       .select('id', { count: 'exact', head: true })

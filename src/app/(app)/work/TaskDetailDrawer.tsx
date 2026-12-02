@@ -21,6 +21,7 @@ import {
   routineOccurrenceState,
 } from '@/domain/duration';
 import { deadlineFor } from '@/domain/deadline';
+import { duePushLabel, isLaterDay, requesterLabel } from '@/domain/follow-through';
 import { latestPlausibleDate } from '@/domain/delivery';
 import { barrierAction, barrierViewLabel } from '@/domain/barriers';
 import { canOfferActivate, canOfferMoveOut } from '@/domain/focus';
@@ -66,6 +67,7 @@ import {
   setCurrentFocus,
   updateChecklistStep,
   setWorkPurpose,
+  setTaskRequester,
 } from '@/server/actions/task-actions';
 import type { TaskDetail, TaskDetailAttachment } from '@/server/queries';
 
@@ -262,6 +264,8 @@ export function TaskDetailDrawer({
   const [barrierOpen, setBarrierOpen] = useState(false);
   const [ageInfoOpen, setAgeInfoOpen] = useState(false);
   const [dueEditorOpen, setDueEditorOpen] = useState(false);
+  // v329 - the Quick Action date editor asks why when the date moves later.
+  const [quickDueReason, setQuickDueReason] = useState('');
   // Section I. Content only — there is deliberately no owner field here, so
   // this form cannot move accountability even by mistake. That is Reassign.
   const [editOpen, setEditOpen] = useState(false);
@@ -879,7 +883,11 @@ export function TaskDetailDrawer({
                 <button
                   type="button"
                   className="btn small"
-                  disabled={pending || !dueDraft}
+                  disabled={
+                    pending ||
+                    !dueDraft ||
+                    (isLaterDay(task.dueAt, dueDraft, timeZone) && !quickDueReason.trim())
+                  }
                   aria-busy={pending || !dueDraft}
                   onClick={() => {
                     setMessage(null);
@@ -889,10 +897,12 @@ export function TaskDetailDrawer({
                         expectedVersion: Math.max(taskVersion, task.version),
                         dueValue: dueDraft,
                         dueIsDateOnly: true,
+                        reason: quickDueReason.trim() || null,
                         idempotencyKey: idempotencyKey(),
                       });
                       if (finish(result, 'Due date updated.') && result.ok && result.version) {
                         setTaskVersion(result.version);
+                        setQuickDueReason('');
                       }
                     });
                   }}
@@ -900,6 +910,20 @@ export function TaskDetailDrawer({
                   Save date
                 </button>
               </div>
+              {/* v329 - a later day is a slipped commitment, and says why. */}
+              {isLaterDay(task.dueAt, dueDraft, timeZone) && (
+                <>
+                  <label htmlFor="quick-due-reason">Why is it moving later?</label>
+                  <input
+                    id="quick-due-reason"
+                    type="text"
+                    maxLength={1000}
+                    required
+                    value={quickDueReason}
+                    onChange={(event) => setQuickDueReason(event.target.value)}
+                  />
+                </>
+              )}
             </div>
             <div className="actions">
               <button
@@ -1611,6 +1635,9 @@ export function TaskDetailDrawer({
               <div className="due-current-value">
                 <span>Current due date</span>
                 <strong>{formatDue(task.dueAt, task.dueIsDateOnly, timeZone)}</strong>
+                {duePushLabel(detail.followThrough.duePushCount) ? (
+                  <small>{duePushLabel(detail.followThrough.duePushCount)} so far.</small>
+                ) : null}
               </div>
               <div className="field">
                 <label htmlFor={`due-type-${task.id}`}>Commitment type</label>
@@ -1638,8 +1665,24 @@ export function TaskDetailDrawer({
                 />
               </div>
               <div className="field">
-                <label htmlFor={`due-reason-${task.id}`}>Reason (optional)</label>
-                <textarea id={`due-reason-${task.id}`} name="reason" rows={2} maxLength={1000} />
+                {/* v329 - required for a later day, as the server requires it. */}
+                <label htmlFor={`due-reason-${task.id}`}>
+                  {isLaterDay(task.dueAt, dueDraft, timeZone)
+                    ? 'Why is it moving later?'
+                    : 'Reason (optional)'}
+                </label>
+                <textarea
+                  id={`due-reason-${task.id}`}
+                  name="reason"
+                  rows={2}
+                  maxLength={1000}
+                  required={isLaterDay(task.dueAt, dueDraft, timeZone)}
+                />
+                {isLaterDay(task.dueAt, dueDraft, timeZone) ? (
+                  <small className="form-hint">
+                    One line is enough. Your manager and anybody waiting on this work see it.
+                  </small>
+                ) : null}
               </div>
             </div>
             <div className="modal-foot">
@@ -1990,6 +2033,12 @@ export function TaskDetailDrawer({
               ? `${task.routineTemplateId ? 'Occurrence' : 'Due'} ${formatDue(task.dueAt, task.dueIsDateOnly, timeZone)}`
               : 'No due date'}
           </span>
+          {/* v329 - a date that keeps moving is a conversation worth having. */}
+          {duePushLabel(detail.followThrough.duePushCount) ? (
+            <span className="due-push-label">
+              {duePushLabel(detail.followThrough.duePushCount)}
+            </span>
+          ) : null}
           {/*
             v187 — how close it is, beside the exact date, in the words every
             list uses: late, today, tomorrow, or inside the attention window.
@@ -2535,6 +2584,74 @@ export function TaskDetailDrawer({
                 <div>
                   <p className="eyebrow">Type</p>
                   <p>{WORK_CLASS_LABELS[task.workClass]}</p>
+                </div>
+                {/*
+                  v329 - who asked for it. Support for another department is
+                  work like any other, and the record of who asked is what lets
+                  it be counted.
+                */}
+                <div className="task-requester-fact">
+                  <p className="eyebrow">Requested by</p>
+                  {detail.capabilities.canEdit && !isClosed ? (
+                    <form
+                      className="requester-form"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const data = new FormData(event.currentTarget);
+                        startTransition(async () => {
+                          const result = await setTaskRequester({
+                            taskId: task.id,
+                            expectedVersion: taskVersion,
+                            departmentId: String(data.get('requesterDepartmentId') ?? '') || null,
+                            requesterName: String(data.get('requesterName') ?? '') || null,
+                            idempotencyKey: idempotencyKey(),
+                          });
+                          if (finish(result, 'Saved who asked for this work.') && result.ok) {
+                            setTaskVersion((current) => current + 1);
+                          }
+                        });
+                      }}
+                    >
+                      <label className="visually-hidden" htmlFor={`requester-dept-${task.id}`}>
+                        Department that asked
+                      </label>
+                      <select
+                        id={`requester-dept-${task.id}`}
+                        name="requesterDepartmentId"
+                        defaultValue={detail.followThrough.requesterDepartmentId ?? ''}
+                        disabled={pending}
+                      >
+                        <option value="">No department</option>
+                        {detail.departments.map((department) => (
+                          <option key={department.id} value={department.id}>
+                            {department.name}
+                          </option>
+                        ))}
+                      </select>
+                      <label className="visually-hidden" htmlFor={`requester-name-${task.id}`}>
+                        Who asked
+                      </label>
+                      <input
+                        id={`requester-name-${task.id}`}
+                        name="requesterName"
+                        type="text"
+                        maxLength={120}
+                        placeholder="Name (optional)"
+                        defaultValue={detail.followThrough.requesterName ?? ''}
+                        disabled={pending}
+                      />
+                      <button className="btn small" type="submit" disabled={pending}>
+                        Save
+                      </button>
+                    </form>
+                  ) : (
+                    <p>
+                      {requesterLabel(
+                        detail.followThrough.requesterDepartmentName,
+                        detail.followThrough.requesterName,
+                      ) ?? 'Not recorded'}
+                    </p>
+                  )}
                 </div>
                 {/*
                   §11 — the purpose, and the one place it can be corrected.

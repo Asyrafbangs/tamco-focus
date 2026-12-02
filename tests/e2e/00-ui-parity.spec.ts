@@ -318,6 +318,9 @@ test('rows, nested actions, drawers, checklist evidence, tabs and calendar are i
     urgency: 'normal',
     primary_owner_id: IZZAH,
     created_by: IZZAH,
+    // v329 - work cannot start without a due date.
+    due_at: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+    due_is_date_only: false,
   });
   if (activationTaskError) throw activationTaskError;
 

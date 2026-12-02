@@ -59,6 +59,9 @@ export async function createCaptureDraft(formData: FormData): Promise<CaptureDra
        */
       successMeasure: z.string().trim().max(2000).optional(),
       expectedMonths: z.coerce.number().int().min(1).max(60).optional(),
+      /** v329 - who asked: a department, a name, or neither. */
+      requesterDepartmentId: z.string().uuid().optional(),
+      requesterName: z.string().trim().max(120).optional(),
     })
     .safeParse({
       title: formData.get('title'),
@@ -71,6 +74,8 @@ export async function createCaptureDraft(formData: FormData): Promise<CaptureDra
       completionEvidenceInstruction: formData.get('completionEvidenceInstruction') || undefined,
       successMeasure: formData.get('successMeasure') || undefined,
       expectedMonths: formData.get('expectedMonths') || undefined,
+      requesterDepartmentId: formData.get('requesterDepartmentId') || undefined,
+      requesterName: formData.get('requesterName') || undefined,
     });
 
   if (!parsed.success) {
@@ -162,6 +167,9 @@ export async function createCaptureDraft(formData: FormData): Promise<CaptureDra
         parsed.data.workType === 'major_project' ? parsed.data.successMeasure || null : null,
       expected_months:
         parsed.data.workType === 'major_project' ? (parsed.data.expectedMonths ?? null) : null,
+      // v329 - carried onto the task by `confirm_work_capture`.
+      requester_department_id: parsed.data.requesterDepartmentId ?? null,
+      requester_name: parsed.data.requesterName || null,
     })
     .select('id')
     .single();

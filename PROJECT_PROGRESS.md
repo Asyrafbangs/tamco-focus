@@ -31,6 +31,26 @@ The current automation must keep public QR intake, public uploads, emergency
 notification delivery, scanner hosting and rollout disabled. Existing historical
 deployment records are evidence, not authority to change those controls.
 
+## Follow-through (v329, 3 December 2026)
+
+From the Product Owner's audit of 2 December 2026 ("fix every gap"): reminders
+before the due date, repeated overdue notices with a manager copy, nudges for
+quiet work, a required reason and a count for dates pushed later, no start
+without a due date, who asked, Log done work, My Day lists for quiet and undated
+work, My Team › Follow-through, and the Monday email additions. Detail in
+`CHANGELOG.md` v329, `MASTER_PRODUCT_SPEC.md` "V329", `PRODUCTION_LOGIC.md` §105.
+
+- Branch `claude/follow-through-v329`, cut from `origin/main` @ `514e10f`.
+  Production's migration history ends at v296, which matches `origin/main`;
+  `esh/lifecycle-v305` (v307/v310/v313) is not on `main` and not in Production.
+- Migrations: `20261202001000_v329_follow_through_kinds.sql`,
+  `20261202002000_v329_follow_through.sql`. Not applied to Production.
+- Business decision taken with the Product Owner's "fix every gap": the
+  reporting manager is told about work 3 or more days overdue. Adjustable, and
+  0 switches it off, under Settings › Alerts.
+- Weekly email delivery in Production is still to be confirmed by the owner:
+  More › Settings lists each person's recent emails with their status.
+
 ## Current verified state
 
 | Area                   | State                                                                                                                                    |

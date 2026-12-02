@@ -236,6 +236,8 @@ export type OperationErrorCode =
   | 'email_taken'
   | 'duplicate_identity'
   | 'invalid_target'
+  /** v329 — work cannot start without a due date. */
+  | 'due_date_required'
   /** v184 — asking for an update. */
   | 'own_work'
   | 'owner_inactive'

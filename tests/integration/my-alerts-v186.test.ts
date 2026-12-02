@@ -620,7 +620,8 @@ describe('v186 — Due-today and selection deadlines never silence mandatory wor
       p_expected_version: task.version,
       p_new_due_at: endOfDay(5),
       p_due_is_date_only: true,
-      p_reason: null,
+      // v329 - a later day needs a reason.
+      p_reason: 'Waiting for parts',
       p_idempotency_key: crypto.randomUUID(),
     });
     expect((data as Rpc).ok, (data as Rpc).message).toBe(true);

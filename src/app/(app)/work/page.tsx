@@ -66,6 +66,7 @@ import { AttentionListView } from './AttentionListView';
 import { MyTeamPersonRow } from './MyTeamPersonRow';
 import { MyTeamPersonPanel } from './MyTeamPersonPanel';
 import { MyTeamComparison } from './MyTeamComparison';
+import { TeamFollowThrough } from './TeamFollowThrough';
 import { TeamDelivered } from './TeamDelivered';
 import { TeamRecentActivity } from './TeamRecentActivity';
 import { TeamWaiting } from './TeamWaiting';
@@ -705,7 +706,8 @@ export default async function WorkPage({
   const namesPerson = Boolean(params.person) && teamAvailableToLink;
   const scope: 'mine' | 'team' =
     (params.scope === 'team' || namesPerson) && teamAvailableToLink ? 'team' : 'mine';
-  const teamFilter: 'everyone' | 'attention' | 'available' | 'delivered' | 'updates' =
+  const teamFilter:
+    'everyone' | 'attention' | 'available' | 'delivered' | 'updates' | 'follow-through' =
     params.filter === 'attention'
       ? 'attention'
       : namesPerson
@@ -716,7 +718,9 @@ export default async function WorkPage({
             ? 'delivered'
             : params.filter === 'updates'
               ? 'updates'
-              : 'everyone';
+              : params.filter === 'follow-through'
+                ? 'follow-through'
+                : 'everyone';
 
   // `?filter=attention` outside team scope means "my own full list".
   const personalAttentionView = params.filter === 'attention' && params.scope !== 'team';
@@ -1081,7 +1085,9 @@ export default async function WorkPage({
       />
     ) : null;
 
-  const teamHref = (filter?: 'attention' | 'available' | 'delivered' | 'updates') => {
+  const teamHref = (
+    filter?: 'attention' | 'available' | 'delivered' | 'updates' | 'follow-through',
+  ) => {
     const query = new URLSearchParams({ scope: 'team', ...periodParams(period) });
     if (filter) query.set('filter', filter);
     return `/work?${query.toString()}`;
@@ -1569,6 +1575,12 @@ export default async function WorkPage({
                   active: teamFilter === 'updates',
                   count: teamActivityCount,
                 },
+                // v329 - on time, moved dates, quiet work and logged support.
+                {
+                  href: teamHref('follow-through'),
+                  label: 'Follow-through',
+                  active: teamFilter === 'follow-through',
+                },
               ]}
             />
             {/*
@@ -1640,6 +1652,11 @@ export default async function WorkPage({
           person={activityPerson}
           hrefFor={activityHref}
         />
+      )}
+
+      {/* v329 - the follow-through numbers, and the small work logged. */}
+      {scope === 'team' && teamFilter === 'follow-through' && (
+        <TeamFollowThrough viewerId={profile.id} />
       )}
 
       {/*

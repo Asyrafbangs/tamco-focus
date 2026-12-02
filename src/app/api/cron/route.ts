@@ -164,6 +164,35 @@ export async function GET(request: Request) {
   }
 
   /*
+   * v329 - the owner's work coming due: a reminder a set number of working
+   * days ahead, and on the day itself. Before the email drain, so this
+   * morning's reminders leave this morning. Once per task, due date and stage.
+   */
+  try {
+    const { data, error } = await client.rpc('notify_work_due_soon', {});
+    if (error) throw new Error(error.message);
+    results.push({ worker: 'work_due_soon', ok: true, detail: JSON.stringify(data ?? {}) });
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : 'unknown error';
+    console.error(`[cron] due-soon reminders failed: ${detail}`);
+    results.push({ worker: 'work_due_soon', ok: false, detail });
+  }
+
+  /*
+   * v329 - active work that has gone quiet. On working days only, again every
+   * stale threshold while it stays quiet. Also before the email drain.
+   */
+  try {
+    const { data, error } = await client.rpc('notify_stale_work', {});
+    if (error) throw new Error(error.message);
+    results.push({ worker: 'stale_work', ok: true, detail: JSON.stringify(data ?? {}) });
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : 'unknown error';
+    console.error(`[cron] stale work reminders failed: ${detail}`);
+    results.push({ worker: 'stale_work', ok: false, detail });
+  }
+
+  /*
    * v201 - Finding Management follow-up. The procedure records each trigger
    * before it queues mail, so reruns and recovery after downtime are safe.
    * It runs before the mail drain below so today's reminders can leave in

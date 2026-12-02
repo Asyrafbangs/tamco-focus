@@ -4,6 +4,7 @@ import { calendarDaysSince, formatDurationWords, staleAgeMs } from '@/domain/dur
 import { weeklyWindow, type WeeklyWindow } from '@/domain/weekly-schedule';
 import { PermanentDeliveryError } from '@/server/workers/smtp-transport';
 import type { Database } from '@/lib/database.types';
+import { formatEffort } from '@/domain/follow-through';
 
 type Client = SupabaseClient<Database, 'public'>;
 type Profile = Database['public']['Tables']['user_profiles']['Row'];
@@ -18,6 +19,14 @@ type RoutineOutcomeRow = Database['public']['Views']['routine_occurrence_outcome
 interface TeamPerson {
   userId: string;
   fullName: string;
+}
+
+/** v329 — a piece of small work somebody logged as already done. */
+interface LoggedWorkItem {
+  loggedBy: string;
+  title: string;
+  doneOn: string;
+  effortMinutes: number;
 }
 
 interface DigestItem {
@@ -44,6 +53,12 @@ interface RenderSummaryInput {
   teamRoutineOutcomes?: RoutineOutcomeRow[];
   teamGoals?: GoalRow[];
   teamPeople?: TeamPerson[];
+  /** v329 — the recipient's own logged small work in the reporting week. */
+  loggedWork?: LoggedWorkItem[];
+  /** v329 — the team's logged small work in the reporting week. */
+  teamLoggedWork?: LoggedWorkItem[];
+  /** v329 — due dates moved to a later day in the reporting week, by owner. */
+  teamDuePushes?: Array<{ ownerId: string }>;
   appBaseUrl: string;
   now: Date;
   window?: WeeklyWindow;
@@ -442,6 +457,28 @@ function teamDigest(input: RenderSummaryInput) {
     }
   }
   for (const [userId, count] of overdueByPerson) add(userId, plural(count, 'overdue item'));
+
+  /*
+   * v329 — quiet work and moved dates. Both were visible in the app and
+   * missing here, which is where a manager reads the week: a date pushed three
+   * times and work silent for a fortnight are the two things the audit of
+   * 2 December 2026 found nobody was asking about.
+   */
+  const staleByPerson = new Map<string, number>();
+  for (const task of input.teamTasks) {
+    if (!task.primary_owner_id || task.status !== 'active' || !task.is_stale) continue;
+    staleByPerson.set(task.primary_owner_id, (staleByPerson.get(task.primary_owner_id) ?? 0) + 1);
+  }
+  for (const [userId, count] of staleByPerson) {
+    add(userId, plural(count, 'item with no recent update', 'items with no recent update'));
+  }
+  const pushesByPerson = new Map<string, number>();
+  for (const push of input.teamDuePushes ?? []) {
+    pushesByPerson.set(push.ownerId, (pushesByPerson.get(push.ownerId) ?? 0) + 1);
+  }
+  for (const [userId, count] of pushesByPerson) {
+    add(userId, plural(count, 'due date moved later', 'due dates moved later'));
+  }
   for (const [userId, count] of reviewByPerson) {
     add(userId, plural(count, 'completion awaiting review', 'completions awaiting review'));
   }
@@ -559,6 +596,7 @@ export function renderSummary(input: RenderSummaryInput) {
   const myDayHref = appLink(input.appBaseUrl, '/today');
   const completedHref = appLink(input.appBaseUrl, '/more/records?state=completed');
   const teamHref = appLink(input.appBaseUrl, '/work?scope=team&filter=attention');
+  const followThroughHref = appLink(input.appBaseUrl, '/work?scope=team&filter=follow-through');
 
   const textSections: string[] = ['NEEDS ATTENTION'];
   if (personal.attention.length) {
@@ -604,6 +642,49 @@ export function renderSummary(input: RenderSummaryInput) {
     if (team.length > 5) textSections.push(`- + ${team.length - 5} more people`);
     textSections.push(`- Open team attention: ${teamHref}`);
   }
+
+  /* v329 — small work already done, put on the record with Log done work. */
+  const loggedItems: DigestItem[] = (input.loggedWork ?? []).map((entry, index) => ({
+    key: `logged-${index}`,
+    title: entry.title,
+    label: 'Logged',
+    detail: formatEffort(entry.effortMinutes),
+  }));
+  const teamLoggedNames = new Map(
+    (input.teamPeople ?? []).map((person) => [person.userId, person.fullName]),
+  );
+  const teamLoggedTotals = new Map<string, { jobs: number; minutes: number }>();
+  for (const entry of input.teamLoggedWork ?? []) {
+    const total = teamLoggedTotals.get(entry.loggedBy) ?? { jobs: 0, minutes: 0 };
+    total.jobs += 1;
+    total.minutes += entry.effortMinutes;
+    teamLoggedTotals.set(entry.loggedBy, total);
+  }
+  const teamLoggedItems: DigestItem[] =
+    input.profile.team_summary_mode === 'off'
+      ? []
+      : [...teamLoggedTotals]
+          .map(([userId, total]) => ({
+            key: `team-logged-${userId}`,
+            title: teamLoggedNames.get(userId) ?? 'Team member',
+            label: 'Logged',
+            detail: `${total.jobs} small job${total.jobs === 1 ? '' : 's'} · ${formatEffort(total.minutes)}`,
+          }))
+          .sort((a, b) => a.title.localeCompare(b.title));
+  if (loggedItems.length) {
+    textSections.push(
+      '',
+      'SMALL WORK YOU LOGGED',
+      ...loggedItems.slice(0, itemLimit).map((item) => `- ${item.title} — ${item.detail}`),
+    );
+  }
+  if (teamLoggedItems.length) {
+    textSections.push(
+      '',
+      'SMALL WORK YOUR TEAM LOGGED',
+      ...teamLoggedItems.map((item) => `- ${item.title} — ${item.detail}`),
+    );
+  }
   const text = [
     `Hello ${input.profile.full_name},`,
     `Here is your week at a glance for ${formatWeekRange(window, timeZone)}.`,
@@ -629,7 +710,7 @@ export function renderSummary(input: RenderSummaryInput) {
     `${personal.commitments.length} this week`,
     `${personal.completed.length} completed last week`,
   ].join('  ·  ');
-  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title></head><body style="margin:0;padding:0;background:#f5f6f8;color:#182235;font-family:Arial,'Helvetica Neue',sans-serif"><div style="display:none;max-height:0;overflow:hidden;opacity:0">${escapeHtml(summaryLine)}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#f5f6f8"><tr><td align="center" style="padding:32px 14px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:620px;border-collapse:separate;border-spacing:0;background:#ffffff;border:1px solid #dde3ea;border-radius:16px;overflow:hidden"><tr><td style="height:5px;background:#1668e8;font-size:0;line-height:0">&nbsp;</td></tr><tr><td style="padding:28px 32px 22px;border-bottom:1px solid #e7ebf0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="vertical-align:top"><div style="font-size:12px;line-height:16px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#1668e8">TAMCO Focus</div><h1 style="margin:8px 0 0;font-size:26px;line-height:32px;font-weight:700;letter-spacing:-.02em;color:#0d2342">Your week at a glance</h1><div style="margin-top:7px;font-size:13px;line-height:19px;color:#66758a">${escapeHtml(formatWeekRange(window, timeZone))}</div></td><td align="right" style="vertical-align:top"><div style="width:36px;height:36px;border-radius:10px;background:#0d2342;color:#ffffff;font-size:18px;font-weight:700;line-height:36px;text-align:center">T</div></td></tr></table><p style="margin:20px 0 0;font-size:15px;line-height:23px;color:#334155">Hello ${escapeHtml(firstName(input.profile.full_name))}, here is the small set of things most useful for the week ahead.</p><div style="margin-top:16px;padding:10px 12px;border-radius:9px;background:#f7f9fb;font-size:12px;line-height:18px;color:#66758a">${escapeHtml(summaryLine)}</div></td></tr>${attentionHtml}${renderSection('This week', personal.commitments, itemLimit)}${renderSection('Completed last week', personal.completed, itemLimit, { href: completedHref, label: 'View completed' })}${renderSection('Team needs attention', teamItems, 5, { href: teamHref, label: 'Open Team attention' })}<tr><td style="padding:28px 32px 32px"><a href="${escapeHtml(myDayHref)}" style="display:inline-block;padding:12px 18px;border-radius:9px;background:#1668e8;color:#ffffff;font-size:14px;line-height:18px;font-weight:700;text-decoration:none">Open My Day</a><div style="margin-top:18px;font-size:11px;line-height:17px;color:#8995a5">Generated from recorded work, routine, contribution, review and support activity. No separate weekly report is required.</div></td></tr></table></td></tr></table></body></html>`;
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title></head><body style="margin:0;padding:0;background:#f5f6f8;color:#182235;font-family:Arial,'Helvetica Neue',sans-serif"><div style="display:none;max-height:0;overflow:hidden;opacity:0">${escapeHtml(summaryLine)}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#f5f6f8"><tr><td align="center" style="padding:32px 14px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:620px;border-collapse:separate;border-spacing:0;background:#ffffff;border:1px solid #dde3ea;border-radius:16px;overflow:hidden"><tr><td style="height:5px;background:#1668e8;font-size:0;line-height:0">&nbsp;</td></tr><tr><td style="padding:28px 32px 22px;border-bottom:1px solid #e7ebf0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="vertical-align:top"><div style="font-size:12px;line-height:16px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#1668e8">TAMCO Focus</div><h1 style="margin:8px 0 0;font-size:26px;line-height:32px;font-weight:700;letter-spacing:-.02em;color:#0d2342">Your week at a glance</h1><div style="margin-top:7px;font-size:13px;line-height:19px;color:#66758a">${escapeHtml(formatWeekRange(window, timeZone))}</div></td><td align="right" style="vertical-align:top"><div style="width:36px;height:36px;border-radius:10px;background:#0d2342;color:#ffffff;font-size:18px;font-weight:700;line-height:36px;text-align:center">T</div></td></tr></table><p style="margin:20px 0 0;font-size:15px;line-height:23px;color:#334155">Hello ${escapeHtml(firstName(input.profile.full_name))}, here is the small set of things most useful for the week ahead.</p><div style="margin-top:16px;padding:10px 12px;border-radius:9px;background:#f7f9fb;font-size:12px;line-height:18px;color:#66758a">${escapeHtml(summaryLine)}</div></td></tr>${attentionHtml}${renderSection('This week', personal.commitments, itemLimit)}${renderSection('Completed last week', personal.completed, itemLimit, { href: completedHref, label: 'View completed' })}${renderSection('Small work you logged', loggedItems, itemLimit)}${renderSection('Team needs attention', teamItems, 5, { href: teamHref, label: 'Open Team attention' })}${renderSection('Small work your team logged', teamLoggedItems, 10, { href: followThroughHref, label: 'Open Follow-through' })}<tr><td style="padding:28px 32px 32px"><a href="${escapeHtml(myDayHref)}" style="display:inline-block;padding:12px 18px;border-radius:9px;background:#1668e8;color:#ffffff;font-size:14px;line-height:18px;font-weight:700;text-decoration:none">Open My Day</a><div style="margin-top:18px;font-size:11px;line-height:17px;color:#8995a5">Generated from recorded work, routine, contribution, review and support activity. No separate weekly report is required.</div></td></tr></table></td></tr></table></body></html>`;
   return { subject, text, html };
 }
 
@@ -714,6 +795,25 @@ async function readCompletionReviewsInBatches(
     String(right.submitted_at ?? '').localeCompare(String(left.submitted_at ?? '')),
   );
   return { data: rows.slice(0, 500), error: null };
+}
+
+/** The calendar day an instant falls on in the organisation's zone, YYYY-MM-DD. */
+function localDay(at: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone }).format(at);
+}
+
+function toLoggedWork(row: {
+  logged_by: string;
+  title: string;
+  done_on: string;
+  effort_minutes: number;
+}): LoggedWorkItem {
+  return {
+    loggedBy: row.logged_by,
+    title: row.title,
+    doneOn: row.done_on,
+    effortMinutes: Number(row.effort_minutes ?? 0),
+  };
 }
 
 async function loadPersonalSignals(
@@ -822,7 +922,7 @@ export async function runWeeklySummaryWorker(
       .order('due_at', { ascending: true, nullsFirst: false });
     if (taskError) throw taskError;
     const owned = tasks ?? [];
-    const [personalSignals, goalResult] = await Promise.all([
+    const [personalSignals, goalResult, loggedResult] = await Promise.all([
       loadPersonalSignals(client, profile.id, owned, window),
       client
         .from('goal_overview')
@@ -830,14 +930,28 @@ export async function runWeeklySummaryWorker(
         .eq('owner_id', profile.id)
         .in('status', ['active', 'pending_discussion'])
         .order('target_date', { ascending: true }),
+      // v329 — the recipient's logged small work in the reporting week.
+      client
+        .from('work_log_entries')
+        .select('logged_by, title, done_on, effort_minutes')
+        .eq('logged_by', profile.id)
+        .is('removed_at', null)
+        .gte('done_on', localDay(window.reportingStart, timeZone))
+        .lt('done_on', localDay(window.reportingEnd, timeZone))
+        .order('done_on', { ascending: false })
+        .limit(100),
     ]);
     if (goalResult.error) throw goalResult.error;
+    if (loggedResult.error) throw loggedResult.error;
+    const loggedWork = (loggedResult.data ?? []).map(toLoggedWork);
 
     let teamTasks: TaskRow[] = [];
     let teamBarriers: BarrierRow[] = [];
     let teamRoutineOutcomes: RoutineOutcomeRow[] = [];
     let teamGoals: GoalRow[] = [];
     let teamPeople: TeamPerson[] = [];
+    let teamLoggedWork: LoggedWorkItem[] = [];
+    let teamDuePushes: Array<{ ownerId: string }> = [];
     if (
       profile.team_summary_mode !== 'off' &&
       ['manager', 'administrator'].includes(profile.role)
@@ -890,6 +1004,40 @@ export async function runWeeklySummaryWorker(
         teamBarriers = (teamBarrierResult.data ?? []) as BarrierRow[];
         teamRoutineOutcomes = (teamRoutineResult.data ?? []) as RoutineOutcomeRow[];
         teamGoals = teamGoalResult.data ?? [];
+
+        // v329 — the team's logged small work, and dates moved later, in the
+        // reporting week. A push is attributed through the open work above:
+        // work since finished has had its conversation.
+        const [teamLoggedResult, pushResult] = await Promise.all([
+          client
+            .from('work_log_entries')
+            .select('logged_by, title, done_on, effort_minutes')
+            .in('logged_by', subjectIds)
+            .is('removed_at', null)
+            .gte('done_on', localDay(window.reportingStart, timeZone))
+            .lt('done_on', localDay(window.reportingEnd, timeZone))
+            .limit(1000),
+          client
+            .from('audit_events')
+            .select('task_id')
+            .eq('event_type', 'task_due_date_changed')
+            .contains('detail', { pushed_later: true })
+            .gte('occurred_at', window.reportingStart.toISOString())
+            .lt('occurred_at', window.reportingEnd.toISOString())
+            .limit(2000),
+        ]);
+        if (teamLoggedResult.error) throw teamLoggedResult.error;
+        if (pushResult.error) throw pushResult.error;
+        teamLoggedWork = (teamLoggedResult.data ?? []).map(toLoggedWork);
+        const ownerOfTask = new Map(
+          teamTasks.flatMap((task) =>
+            task.id && task.primary_owner_id ? ([[task.id, task.primary_owner_id]] as const) : [],
+          ),
+        );
+        teamDuePushes = (pushResult.data ?? []).flatMap((event) => {
+          const ownerId = event.task_id ? ownerOfTask.get(event.task_id) : undefined;
+          return ownerId ? [{ ownerId }] : [];
+        });
       }
     }
 
@@ -904,6 +1052,9 @@ export async function runWeeklySummaryWorker(
       teamRoutineOutcomes,
       teamGoals,
       teamPeople,
+      loggedWork,
+      teamLoggedWork,
+      teamDuePushes,
       appBaseUrl: options.appBaseUrl ?? 'http://localhost:3000',
       now,
       window,

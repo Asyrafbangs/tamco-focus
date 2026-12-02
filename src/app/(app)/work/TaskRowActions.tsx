@@ -3,7 +3,12 @@
 import Link from 'next/link';
 import { useRef, useState, useTransition } from 'react';
 
-import { activateTask, moveTaskToAvailable } from '@/server/actions/task-actions';
+import {
+  activateTask,
+  changeTaskDueDate,
+  moveTaskToAvailable,
+} from '@/server/actions/task-actions';
+import { latestPlausibleDate } from '@/domain/delivery';
 import { canOfferActivate, canOfferMoveOut } from '@/domain/focus';
 import type { FocusBucket, TaskStatus, WorkClass } from '@/domain/types';
 
@@ -65,6 +70,13 @@ export function TaskRowActions({
   const actions = useRef<HTMLDivElement>(null);
 
   const [error, setError] = useState<string | null>(null);
+  /*
+   * v329 - work cannot start without a date. When the server says so, the row
+   * asks for one in place and starts the work in the same gesture, rather than
+   * sending the person off to find Edit due date and come back.
+   */
+  const [needsDate, setNeedsDate] = useState(false);
+  const [dateDraft, setDateDraft] = useState('');
 
   function feedbackOrigin(action: TaskActionFeedbackOrigin['action']): TaskActionFeedbackOrigin {
     return {
@@ -74,16 +86,38 @@ export function TaskRowActions({
     };
   }
 
-  function runActivate() {
+  function runActivate(withDate?: string) {
     setError(null);
     const origin = feedbackOrigin('activate');
 
     startTransition(async () => {
+      let expectedVersion = version;
+      if (withDate) {
+        const dated = await changeTaskDueDate({
+          taskId,
+          expectedVersion,
+          dueValue: withDate,
+          dueIsDateOnly: true,
+          idempotencyKey: newIdempotencyKey(),
+        });
+        if (!dated.ok) {
+          setError(dated.message);
+          return;
+        }
+        expectedVersion = dated.version ?? expectedVersion + 1;
+      }
+
       const result = await activateTask({
         taskId,
-        expectedVersion: version,
+        expectedVersion,
         idempotencyKey: newIdempotencyKey(),
       });
+
+      if (!result.ok && result.code === 'due_date_required') {
+        setNeedsDate(true);
+        return;
+      }
+      setNeedsDate(false);
 
       if (result.ok) {
         offerUndo(
@@ -135,7 +169,7 @@ export function TaskRowActions({
         <button
           type="button"
           className="btn small primary"
-          onClick={runActivate}
+          onClick={() => runActivate()}
           disabled={pending}
           aria-busy={pending}
           data-task-feedback-action="activate"
@@ -159,6 +193,43 @@ export function TaskRowActions({
         >
           Move out
         </button>
+      )}
+
+      {needsDate && (
+        <form
+          className="row-due-prompt"
+          style={{ marginTop: 8, width: '100%' }}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (dateDraft) runActivate(dateDraft);
+          }}
+        >
+          <label htmlFor={`start-due-${taskId}`}>
+            <strong>When will it be done?</strong>{' '}
+            <span className="form-hint">Work needs a due date before it starts.</span>
+          </label>
+          <div className="actions">
+            <input
+              id={`start-due-${taskId}`}
+              type="date"
+              required
+              max={latestPlausibleDate()}
+              value={dateDraft}
+              onChange={(event) => setDateDraft(event.target.value)}
+            />
+            <button
+              type="submit"
+              className="btn small primary"
+              disabled={pending || !dateDraft}
+              aria-busy={pending}
+            >
+              Set date and start
+            </button>
+            <button type="button" className="btn small ghost" onClick={() => setNeedsDate(false)}>
+              Not now
+            </button>
+          </div>
+        </form>
       )}
 
       {error && (

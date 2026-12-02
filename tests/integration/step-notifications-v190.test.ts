@@ -256,7 +256,8 @@ async function moveWork(person: PersonKey, taskId: string, days: number) {
     p_expected_version: task!.version,
     p_new_due_at: endOfDay(days),
     p_due_is_date_only: true,
-    p_reason: null,
+    // v329 - a later day needs a reason; the step notices never quote it.
+    p_reason: 'Plan changed',
     p_idempotency_key: crypto.randomUUID(),
   });
   if (error) throw new Error(`change_task_due_date failed: ${error.message}`);

@@ -18362,3 +18362,181 @@ span.deadline span.deadline-glyph,
     min-height: 44px;
   }
 }
+
+/* ==========================================================================
+   v329 — Follow-through
+   Log done work, the quick update on My Day, the "moved later" label, the
+   date prompt on Start work, Requested by, and the team follow-through table.
+   Tokens only, so dark mode follows the existing palette.
+   ========================================================================== */
+
+.log-card {
+  margin-top: var(--section-gap);
+}
+
+.log-form {
+  display: grid;
+  gap: 14px;
+  max-width: 760px;
+}
+
+.log-form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.log-form-requester {
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px 4px;
+  margin: 0;
+}
+
+.log-form-requester legend {
+  font-weight: 600;
+  padding: 0 6px;
+}
+
+.log-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.log-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 4px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.log-row:first-child {
+  border-top: 0;
+}
+
+.log-row-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.log-row-copy span {
+  color: var(--muted);
+  font-size: var(--text-sm, 14px);
+}
+
+.log-row-note {
+  font-style: italic;
+}
+
+.stale-row .today-copy {
+  width: 100%;
+}
+
+.quick-update {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.quick-update input {
+  flex: 1 1 240px;
+  min-height: var(--control-h);
+}
+
+.quick-update .form-error,
+.row-due-prompt .form-hint {
+  flex-basis: 100%;
+}
+
+.quick-update-done {
+  margin: 8px 0 0;
+  color: var(--green);
+  font-weight: 600;
+}
+
+.due-push-label {
+  color: var(--amber);
+  background: var(--amber-bg);
+  border-radius: 999px;
+  padding: 1px 10px;
+  font-weight: 600;
+}
+
+.row-due-prompt {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.row-due-prompt .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.requester-form,
+.capture-requester-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.requester-form select,
+.requester-form input,
+.capture-requester-inputs select,
+.capture-requester-inputs input {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.follow-through-table-wrap {
+  overflow-x: auto;
+}
+
+.follow-through-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm, 14px);
+}
+
+.follow-through-table th,
+.follow-through-table td {
+  text-align: left;
+  padding: 10px 8px;
+  border-top: 1px solid var(--line-soft);
+  white-space: nowrap;
+}
+
+.follow-through-table th {
+  color: var(--muted);
+  font-weight: 600;
+  border-top: 0;
+}
+
+.follow-through-table td.num,
+.follow-through-table th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.follow-through-table .ft-flag {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.follow-through-table .ft-warn {
+  color: var(--amber);
+  font-weight: 600;
+}

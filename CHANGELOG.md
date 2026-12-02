@@ -1,5 +1,57 @@
 # TAMCO Focus — Change Log
 
+## v329 Follow-through — 3 December 2026
+
+From the Product Owner's audit of 2 December 2026. The team still missed deadlines, left dates
+unchanged after plans slipped, went weeks without an update, and did small support work for their
+own and other departments that never reached the record. The application saw most of this and said
+little: no reminder before a date, one overdue notice that never repeated and never reached the
+manager, an optional due date, an optional reason to push one, a "No update" chip that was never
+sent, and no way to record work that was already finished.
+
+- **Reminded before the date, and on the day.** `notify_work_due_soon` reminds the owner
+  `alerts.due_reminder_working_days` (default 2) working days ahead, on working days only, and again
+  on the due day. One notice per owner per run, once per task, due date and stage.
+- **Overdue repeats, and the manager hears.** `notify_overdue_work` now tells the owner again every
+  `alerts.overdue_repeat_days` (default 3) on working days while the same date stands, and the
+  reporting manager once after `alerts.overdue_manager_after_days` (default 3). 0 switches either off.
+- **Quiet work is nudged.** `notify_stale_work` writes `stale_work` (in the enum since the first
+  migration, never written) to owners of active work with no update for the stale threshold, again
+  every threshold while it stays quiet; an update marks the nudge read. `alerts.stale_reminders`
+  switches it off.
+- **A later day needs a reason, and is counted.** `change_task_due_date` refuses `reason_required`
+  for a later calendar day without one — the drawer, the Quick Action editor and the Monthly Plan's
+  drag and Move to… all ask for it. `tasks.due_push_count` counts every push (backfilled from the
+  audit trail), the drawer says "Moved later N times", and the manager's notice adds "This is move
+  number N" from the second.
+- **No start without a date.** `activate_task` refuses `due_date_required`; Start work asks for the
+  date in place and starts the work in the same gesture. A Quick Action captured with no date is due
+  today, an urgent safety report is never refused for want of one, and assigning work requires a
+  date.
+- **Who asked.** `tasks.requester_department_id` / `requester_name`, on New Work and in the drawer's
+  Details (`set_task_requester`, audited).
+- **Log done work** (`/log`). Small finished work — what, when, how long, for whom — in one step,
+  in `work_log_entries` through `log_done_work` / `remove_logged_work`. Readable by the person and
+  whoever may see their work, never written directly.
+- **My Day** lists quiet work with a one-line update box, and active work that has no date.
+- **My Team › Follow-through.** On time, overdue, quiet, undated, dates moved later and small work
+  logged, per person, from `follow_through_summary`. Counts, not a score, ordered by name.
+- **The Monday email** adds quiet work and dates moved later to Team needs attention, and logged
+  small work for the person and the team.
+- Four new manager-editable settings under Alerts.
+
+Migrations: `20261202001000_v329_follow_through_kinds.sql` (three audit event types) and
+`20261202002000_v329_follow_through.sql`. Forward-only; existing rows are kept, and active work
+started before v329 without a date stays active and is listed on My Day as "Started without a date".
+
+Tests: integration `follow-through-v329` (18), unit `follow-through-v329`, e2e `follow-through-v329`;
+`overdue-told-v185`, `my-alerts-v186`, `step-notifications-v190` and `transactions` updated to give a
+reason or a date where v329 now asks for one; e2e `plan-reschedule-v153`, `overdue-told-v185`,
+`00-ui-parity` and `assignment-keeps-capture-v180` likewise.
+
+Note: this log was not kept from v229 to v328. Those versions are recorded in the commit history and
+in `PROJECT_PROGRESS.md`.
+
 ## v228 The three screens the mock-up still asked for — 29 September 2026
 
 An audit of v223–v227 against the Product Owner's nine-panel mock-up found three of its screens

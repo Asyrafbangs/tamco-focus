@@ -2363,3 +2363,35 @@ assignee, or the owner for a step assigned to nobody (v159).
    records the ones it passed as skipped; every-missed sends each stage in its own right, with its
    own entitlement and its own delivery.
 
+
+
+## 105. v329 Follow-through
+
+**Reminders** run from `/api/cron` before the email drain, each under its own advisory lock, each
+recording what it told so a rerun adds nothing:
+
+| Procedure | Who | When | Recorded in |
+|---|---|---|---|
+| `notify_work_due_soon` | owner | `alerts.due_reminder_working_days` working days ahead (working days only), and on the due day | `task_due_reminders (task, due_at, stage)` |
+| `notify_overdue_work` | owner | the day after (v185); again every `alerts.overdue_repeat_days` on working days | `task_overdue_notices.last_notified_at, times_notified` |
+| `notify_overdue_work` | reporting manager | once, `alerts.overdue_manager_after_days` late | `task_overdue_notices.manager_notified_at` |
+| `notify_stale_work` | owner | working days, quiet for the stale threshold; again every threshold | `task_stale_notices (task, quiet_since)` |
+
+Several pieces of work for one recipient in one run are one notice. A preference that is off still
+records, so turning it back on sends no backlog. An update on the work marks its `stale_work` notice
+read (`tasks_clear_stale_notices`).
+
+**Due dates.** `change_task_due_date` compares calendar days in the organisation zone. A later day
+with no reason returns `reason_required` and changes nothing; with one, `due_push_count` increments
+and the audit detail carries `pushed_later` and `push_number`. `activate_task` returns
+`due_date_required` for undated work other than routine occurrences. `confirm_work_capture` defaults
+an undated active capture to the end of today (Quick Action, mandatory) or the parent's date
+(contribution). The rule lives in the operations, not a table constraint, so rows written before
+v329 and direct fixture inserts are untouched.
+
+**Work log.** `work_log_entries` is read through RLS (author, administrator, or
+`focus.visible_user_id_array()`), written only by `log_done_work` and `remove_logged_work` (soft
+removal, author only). Both audit (`work_logged`, `work_log_removed`).
+
+**Numbers.** `follow_through_summary(p_days)` returns one row per person the caller may see. On time
+means completed on or before the due day in the organisation zone; pushes come from the audit trail.
