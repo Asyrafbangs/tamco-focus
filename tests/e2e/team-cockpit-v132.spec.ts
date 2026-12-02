@@ -53,11 +53,13 @@ test.describe('v132 the snapshot', () => {
     await expect(page.locator('.team-snapshot')).toHaveCount(0);
 
     const views = page.getByRole('navigation', { name: 'Team views' });
-    await expect(views.getByRole('link')).toHaveCount(4);
+    // v329 - Follow-through joined as the fifth view.
+    await expect(views.getByRole('link')).toHaveCount(5);
     await expect(views.getByRole('link', { name: /Team/ })).toBeVisible();
     await expect(views.getByRole('link', { name: /Waiting/ })).toBeVisible();
     await expect(views.getByRole('link', { name: /Completed/ })).toBeVisible();
     await expect(views.getByRole('link', { name: /Recent activity/ })).toBeVisible();
+    await expect(views.getByRole('link', { name: /Follow-through/ })).toBeVisible();
   });
 
   test('reaches unstarted work as a view, with attention a filter inside Team', async ({

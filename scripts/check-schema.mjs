@@ -286,9 +286,9 @@ if (failures === 0) {
     for (let index = 0; index < 6; index += 1) {
       await db.exec(`
         insert into public.tasks (title, status, work_class, focus_bucket, origin,
-                                  primary_owner_id, created_by)
+                                  primary_owner_id, created_by, due_at)
         values ('Filler ${index}', 'backlog', 'operational_action', 'operational',
-                'self_initiated', '${IZZAH}', '${IZZAH}');
+                'self_initiated', '${IZZAH}', '${IZZAH}', now() + interval '7 days');
       `);
     }
 
@@ -324,10 +324,11 @@ if (failures === 0) {
      * row — a fixture problem wearing the costume of an idempotency bug.
      */
     await db.exec(`
+      -- v329: work cannot start without a due date, so the fixture has one.
       insert into public.tasks (title, status, work_class, focus_bucket, origin,
-                                primary_owner_id, created_by)
+                                primary_owner_id, created_by, due_at)
       values ('Idempotency fixture', 'backlog', 'operational_action', 'operational',
-              'self_initiated', '${IZZAH}', '${IZZAH}');
+              'self_initiated', '${IZZAH}', '${IZZAH}', now() + interval '7 days');
     `);
     const row = (
       await db.query(

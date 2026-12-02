@@ -275,8 +275,19 @@ function settingInput(key: string, value: unknown) {
         <option value="reopen_active">Reopen as Active</option>
       </select>
     );
-  return <input name="value" type="number" defaultValue={Number(value)} min="1" />;
+  // v329 - these three reminders take 0 to mean "off"; every other number is
+  // a period that cannot be empty.
+  const zeroMeansOff = ZERO_MEANS_OFF.has(key);
+  return (
+    <input name="value" type="number" defaultValue={Number(value)} min={zeroMeansOff ? 0 : 1} />
+  );
 }
+
+const ZERO_MEANS_OFF = new Set([
+  'alerts.due_reminder_working_days',
+  'alerts.overdue_repeat_days',
+  'alerts.overdue_manager_after_days',
+]);
 
 export function SettingsPolicyRow({
   setting,
