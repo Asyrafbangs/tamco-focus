@@ -16,8 +16,9 @@ and fixes the one problem found across 22 pages checked at phone width.
 - **Fields no longer make an iPhone zoom in.** An iPhone zooms the page when a field under 16px is
   tapped. Fields were 13.5 to 15px on New Work, Log done work, Settings and every filter bar. On a
   touch screen every field is now at least 16px, and still grows with the personal text size.
-  A filter bar's menu takes the bar's width rather than its longest choice, which at 16px was wider
-  than a 320px phone.
+  A menu in a filter bar or a Finding's fields takes the width it is given rather than its longest
+  choice, which at 16px was wider than a 320px phone (the Register's department filter, a
+  finding's hazard category).
 - **My Day's "Needs an update" and "Started without a date" rows were crushed** (from v329). They
   have no day icon, but sat in a grid that keeps a 38px column for one, so the title and the update
   box were laid into that column a word per line, on every screen size. They now use the full row,

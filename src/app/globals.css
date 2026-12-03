@@ -18959,7 +18959,10 @@ span.deadline span.deadline-glyph,
   .filterbar label {
     max-width: 100%;
   }
-  .filterbar select {
+  /* The same in a Finding's fields: the hazard menu ("Chemicals and
+     hazardous substances") widened a finding's side panel past the screen. */
+  .filterbar select,
+  .esh-field select {
     width: 100%;
     min-width: 0;
     text-overflow: ellipsis;
