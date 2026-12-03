@@ -18952,6 +18952,19 @@ span.deadline span.deadline-glyph,
     font-size: max(16px, var(--text-16)) !important;
   }
 
+  /* At 16px a menu's longest choice ("All departments in your scope") is
+     wider than a 320px phone, and a select is as wide as its longest
+     choice. In a filter bar it takes the bar's width instead, and a choice
+     too long to show ends in an ellipsis. */
+  .filterbar label {
+    max-width: 100%;
+  }
+  .filterbar select {
+    width: 100%;
+    min-width: 0;
+    text-overflow: ellipsis;
+  }
+
   /* A back link is a thumb's target, not a line of text. */
   .esh-back-link {
     min-height: 44px;
