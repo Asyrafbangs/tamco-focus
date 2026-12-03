@@ -18370,32 +18370,316 @@ span.deadline span.deadline-glyph,
    Tokens only, so dark mode follows the existing palette.
    ========================================================================== */
 
+/* v331 — Log done work, laid out for a phone and a wide screen.
+   A .log-card is a plain .card, which has no padding of its own: every body
+   below the section head is padded here, so content never touches the edge
+   (Team › Follow-through uses the same cards). */
 .log-card {
   margin-top: var(--section-gap);
 }
 
+.log-card > :not(.sectionhead) {
+  padding: 16px 18px;
+}
+
+.log-card > .follow-through-table-wrap {
+  padding: 4px 10px 10px;
+}
+
+.log-card > .log-list {
+  padding-block: 4px;
+}
+
+.log-layout {
+  display: grid;
+  gap: var(--section-gap);
+  align-items: start;
+}
+
+.log-layout > .log-card {
+  margin-top: 0;
+}
+
+@media (min-width: 1100px) {
+  .log-layout {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  }
+
+  .log-history {
+    position: sticky;
+    top: 16px;
+    max-height: calc(100dvh - 32px);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .log-history > .log-days {
+    overflow-y: auto;
+    min-height: 0;
+  }
+}
+
+.log-card .sectionhead a {
+  color: var(--blue);
+  font-weight: 600;
+}
+
+/* The form */
 .log-form {
   display: grid;
-  gap: 14px;
-  max-width: 760px;
+  gap: 18px;
 }
 
-.log-form-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 12px;
-}
-
-.log-form-requester {
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius-sm);
-  padding: 12px 14px 4px;
+.log-form .field {
   margin: 0;
+  min-width: 0;
 }
 
-.log-form-requester legend {
+.log-form fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.log-label,
+.log-form legend {
+  display: block;
+  font-size: var(--text-xs);
+  font-weight: 650;
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+.log-form input:not([type='radio']),
+.log-form select,
+.log-form textarea {
+  min-height: 44px;
+  font-size: var(--text-15);
+}
+
+.log-form #log-title {
+  font-size: var(--text-16);
+}
+
+.log-form-pair {
+  display: grid;
+  gap: 18px;
+}
+
+@media (min-width: 1280px) {
+  .log-form-pair {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  }
+}
+
+.log-day {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.log-day input[type='date'] {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+
+.log-effort-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+/* One chip for both the day buttons and the effort radios. */
+.log-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-14);
   font-weight: 600;
-  padding: 0 6px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.log-chip:hover {
+  border-color: color-mix(in srgb, var(--blue) 45%, var(--line));
+}
+
+.log-chip[aria-pressed='true'],
+.log-chip:has(input:checked) {
+  background: var(--blue-bg);
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+.log-chip input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.log-chip:has(input:focus-visible) {
+  outline: 3px solid color-mix(in srgb, var(--blue) 45%, transparent);
+  outline-offset: 2px;
+}
+
+.log-requester-inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+}
+
+.log-requester-inputs select,
+.log-requester-inputs input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 8px 10px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.log-form .has-error input:not([type='radio']),
+.log-form .has-error textarea,
+.log-form [aria-invalid='true'] {
+  border-color: var(--red);
+}
+
+.log-field-error {
+  margin: 6px 0 0;
+  color: var(--red);
+  font-size: var(--text-13);
+  font-weight: 600;
+}
+
+.log-submit {
+  padding-top: 2px;
+}
+
+.log-submit > .btn {
+  width: 100%;
+  min-height: 46px;
+  font-size: var(--text-15);
+}
+
+@media (min-width: 721px) {
+  .log-submit > .btn {
+    width: auto;
+    min-width: 160px;
+  }
+}
+
+/* On a phone the bottom bar already has My Day. */
+@media (max-width: 720px) {
+  .pagehead .actions:has(> .log-page-back:only-child) {
+    display: none;
+  }
+}
+
+.log-feedback:empty {
+  display: none;
+}
+
+.log-feedback:focus {
+  outline: none;
+}
+
+.log-feedback-message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  font-size: var(--text-14);
+}
+
+.log-feedback-message p {
+  margin: 0;
+  flex: 1 1 220px;
+}
+
+.log-feedback-message.success,
+.log-feedback-message.undone {
+  border-color: color-mix(in srgb, var(--green) 30%, var(--line));
+  background: var(--green-bg);
+}
+
+.log-feedback-message.success p {
+  color: var(--green);
+  font-weight: 600;
+}
+
+.log-feedback-message.error {
+  border-color: color-mix(in srgb, var(--red) 30%, var(--line));
+  background: var(--red-bg);
+  color: var(--red);
+  font-weight: 600;
+}
+
+/* The log */
+.log-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.log-summary div {
+  display: grid;
+  gap: 2px;
+}
+
+.log-summary dt {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.log-summary dd {
+  margin: 0;
+  font-size: var(--text-22);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.log-days {
+  display: grid;
+  gap: 18px;
+}
+
+.log-day-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0 0 4px;
+  font-size: var(--text-14);
+  font-weight: 700;
+}
+
+.log-day-total {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .log-list {
@@ -18403,7 +18687,6 @@ span.deadline span.deadline-glyph,
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 2px;
 }
 
 .log-row {
@@ -18411,27 +18694,103 @@ span.deadline span.deadline-glyph,
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 4px;
+  padding: 12px 0;
   border-top: 1px solid var(--line-soft);
 }
 
-.log-row:first-child {
-  border-top: 0;
+.log-days .log-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'copy effort'
+    'remove remove';
+  gap: 4px 12px;
+  align-items: start;
+}
+
+@media (min-width: 721px) {
+  .log-days .log-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: 'copy effort remove';
+    align-items: center;
+  }
 }
 
 .log-row-copy {
+  grid-area: copy;
   display: grid;
   gap: 2px;
   min-width: 0;
 }
 
+.log-row-copy strong {
+  overflow-wrap: anywhere;
+}
+
 .log-row-copy span {
   color: var(--muted);
-  font-size: var(--text-sm, 14px);
+  font-size: var(--text-14);
 }
 
 .log-row-note {
   font-style: italic;
+  overflow-wrap: anywhere;
+}
+
+.log-row-effort {
+  grid-area: effort;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-soft);
+  font-size: var(--text-13);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.log-remove {
+  grid-area: remove;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+}
+
+.log-remove-button {
+  color: var(--muted);
+}
+
+.log-remove-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.log-remove-confirm span {
+  font-size: var(--text-13);
+  font-weight: 600;
+}
+
+.log-remove .form-error {
+  flex-basis: 100%;
+  text-align: right;
+}
+
+.log-empty p {
+  margin: 0 0 4px;
+}
+
+.log-empty p + p {
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .log-chip {
+    transition: none;
+  }
 }
 
 .stale-row .today-copy {

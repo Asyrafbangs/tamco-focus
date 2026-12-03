@@ -15,8 +15,10 @@ import { RemoveLoggedWork } from './RemoveLoggedWork';
  * only way in was to create a task, start it and complete it. This is the way
  * in for work that is already finished: what, when, how long, for whom.
  *
- * Below the form, the person's own log for the last 30 days, so they can see
- * it count. Their manager sees the same entries on My Team.
+ * v331 — the form and the log side by side on a wide screen, so the entry
+ * just made appears beside the form that made it; stacked on a phone, form
+ * first. The log is grouped by day, because people read it as "what did I do
+ * on Tuesday", and each day carries its own total.
  */
 
 const LOG_WINDOW_DAYS = 30;
@@ -27,9 +29,11 @@ function shiftDays(isoDate: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-function dayLabel(isoDate: string): string {
+function dayHeading(isoDate: string, today: string): string {
+  if (isoDate === today) return 'Today';
+  if (isoDate === shiftDays(today, -1)) return 'Yesterday';
   return new Intl.DateTimeFormat('en-GB', {
-    weekday: 'short',
+    weekday: 'long',
     day: 'numeric',
     month: 'short',
     timeZone: 'UTC',
@@ -47,6 +51,16 @@ export default async function LogPage() {
   ]);
 
   const totalMinutes = entries.reduce((sum, entry) => sum + entry.effortMinutes, 0);
+  const days: Array<{ day: string; minutes: number; items: typeof entries }> = [];
+  for (const entry of entries) {
+    const last = days[days.length - 1];
+    if (last && last.day === entry.doneOn) {
+      last.items.push(entry);
+      last.minutes += entry.effortMinutes;
+    } else {
+      days.push({ day: entry.doneOn, minutes: entry.effortMinutes, items: [entry] });
+    }
+  }
 
   return (
     <>
@@ -59,57 +73,103 @@ export default async function LogPage() {
           </p>
         </div>
         <div className="actions">
-          <Link href="/today" className="btn ghost">
-            My Day
+          <Link href="/today" className="btn log-page-back">
+            Back to My Day
           </Link>
         </div>
       </div>
 
-      <section className="card log-card" aria-labelledby="log-form-heading">
-        <div className="sectionhead">
-          <div>
-            <h3 id="log-form-heading">What did you finish?</h3>
-            <p>Still to do, or more than one sitting? Use New Work instead, so it has a date.</p>
+      <div className="log-layout">
+        <section className="card log-card" aria-labelledby="log-form-heading">
+          <div className="sectionhead">
+            <div>
+              <h3 id="log-form-heading">What did you finish?</h3>
+              <p>
+                Still to do, or more than one sitting? Use <Link href="/capture">New Work</Link>{' '}
+                instead, so it has a due date.
+              </p>
+            </div>
           </div>
-        </div>
-        <LogDoneWorkForm today={today} earliest={shiftDays(today, -60)} departments={departments} />
-      </section>
+          <div className="log-card-body">
+            <LogDoneWorkForm
+              today={today}
+              earliest={shiftDays(today, -60)}
+              departments={departments}
+            />
+          </div>
+        </section>
 
-      <section className="card log-card" aria-labelledby="log-list-heading">
-        <div className="sectionhead">
-          <div>
-            <h3 id="log-list-heading">
-              Your log, last {LOG_WINDOW_DAYS} days{' '}
-              <span className="day-section-count">{entries.length}</span>
-            </h3>
-            <p>
-              {entries.length > 0
-                ? `${formatEffort(totalMinutes)} in total. Your manager sees this on My Team.`
-                : 'Nothing logged yet. Your manager sees what you log here on My Team.'}
-            </p>
+        <section className="card log-card log-history" aria-labelledby="log-list-heading">
+          <div className="sectionhead">
+            <div>
+              <h3 id="log-list-heading">Your log, last {LOG_WINDOW_DAYS} days</h3>
+              <p>Your manager sees these entries on My Team.</p>
+            </div>
           </div>
-        </div>
-        {entries.length > 0 ? (
-          <ul className="log-list">
-            {entries.map((entry) => {
-              const forWhom = requesterLabel(entry.requesterDepartmentName, entry.requesterName);
-              return (
-                <li key={entry.id} className="log-row">
-                  <div className="log-row-copy">
-                    <strong>{entry.title}</strong>
-                    <span>
-                      {dayLabel(entry.doneOn)} · {formatEffort(entry.effortMinutes)}
-                      {forWhom ? ` · For ${forWhom}` : ''}
-                    </span>
-                    {entry.note ? <span className="log-row-note">{entry.note}</span> : null}
-                  </div>
-                  <RemoveLoggedWork entryId={entry.id} title={entry.title} />
-                </li>
-              );
-            })}
-          </ul>
-        ) : null}
-      </section>
+
+          {entries.length > 0 ? (
+            <>
+              <dl className="log-summary">
+                <div>
+                  <dt>Jobs</dt>
+                  <dd>{entries.length}</dd>
+                </div>
+                <div>
+                  <dt>Time</dt>
+                  <dd>{formatEffort(totalMinutes)}</dd>
+                </div>
+              </dl>
+              <div className="log-days">
+                {days.map((group) => (
+                  <section
+                    key={group.day}
+                    className="log-day-group"
+                    aria-label={dayHeading(group.day, today)}
+                  >
+                    <h4 className="log-day-heading">
+                      <span>{dayHeading(group.day, today)}</span>
+                      <span className="log-day-total">{formatEffort(group.minutes)}</span>
+                    </h4>
+                    <ul className="log-list">
+                      {group.items.map((entry) => {
+                        const forWhom = requesterLabel(
+                          entry.requesterDepartmentName,
+                          entry.requesterName,
+                        );
+                        return (
+                          <li key={entry.id} className="log-row">
+                            <div className="log-row-copy">
+                              <strong>{entry.title}</strong>
+                              {forWhom ? <span>For {forWhom}</span> : null}
+                              {entry.note ? (
+                                <span className="log-row-note">{entry.note}</span>
+                              ) : null}
+                            </div>
+                            <span className="log-row-effort">
+                              {formatEffort(entry.effortMinutes)}
+                            </span>
+                            <RemoveLoggedWork entryId={entry.id} title={entry.title} />
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="log-empty">
+              <p>
+                <strong>Nothing logged in the last {LOG_WINDOW_DAYS} days.</strong>
+              </p>
+              <p>
+                Helped someone today? Log it with the form. Each entry shows here, and your manager
+                sees it too.
+              </p>
+            </div>
+          )}
+        </section>
+      </div>
     </>
   );
 }
