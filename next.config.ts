@@ -90,6 +90,18 @@ const nextConfig: NextConfig = {
           { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
         ],
       },
+      {
+        /*
+         * v332 - the service worker. A phone checks for a new copy on each
+         * visit only if this file is not cached, so a fix to it reaches every
+         * installed app on its next open rather than a day later.
+         */
+        source: '/sw.js',
+        headers: [
+          { key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' },
+          { key: 'Content-Type', value: 'application/javascript; charset=utf-8' },
+        ],
+      },
     ];
   },
 

@@ -374,7 +374,7 @@ export default async function TodayPage({
           </div>
           <div className="day-card-list">
             {staleTasks.map((task) => (
-              <div key={task.id} className="today-item day-card stale-row">
+              <div key={task.id} className="today-item day-card day-card-plain stale-row">
                 <div className="today-copy">
                   <Link href={taskDrawerHref(task.id, '/today')}>
                     <strong>{task.title}</strong>
@@ -406,7 +406,7 @@ export default async function TodayPage({
               <Link
                 key={task.id}
                 href={taskDrawerHref(task.id, '/today')}
-                className="today-item interactive-row day-card"
+                className="today-item interactive-row day-card day-card-plain"
                 style={{ textDecoration: 'none', color: 'inherit' }}
               >
                 <div className="today-copy">

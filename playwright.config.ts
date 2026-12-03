@@ -31,6 +31,10 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     video: 'off',
+    // v332 - the offline-page service worker fetches page loads itself, and
+    // requests it makes are not seen by `page.route`. Specs that intercept
+    // requests must see every one, so the worker is kept out of the suite.
+    serviceWorkers: 'block',
   },
 
   projects: [
