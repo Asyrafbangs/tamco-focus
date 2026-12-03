@@ -78,12 +78,34 @@ describe('theme colours', () => {
     });
 
     /*
-     * The dark palette lives at `:root[data-theme='dark']`. An override with
-     * the same specificity would win or lose on document order, which is not
-     * something to leave to chance.
+     * v333 - the palette is chosen against white, so it is a Day palette. A
+     * navy primary (#0d2342, a real saved palette) made the selected tab and
+     * every primary button dark on Night's dark navy. Night keeps its own
+     * colours; only the sidebar, which holds white text in both, carries over.
      */
-    it('outranks the dark palette rather than tying with it', () => {
-      expect(themeStyleSheet({ brand: '#ff0000' })).toMatch(/^html\[data-theme-custom\]:root\{/);
+    it('applies in Day only', () => {
+      expect(themeStyleSheet({ brand: '#0d2342' })).toBe(
+        "html[data-theme-custom]:root:not([data-theme='dark']){--blue: #0d2342;" +
+          '--blue-bg: color-mix(in srgb, #0d2342 10%, var(--surface));}',
+      );
+    });
+
+    it('carries only the sidebar colour into Night', () => {
+      const css = themeStyleSheet({ brand: '#0d2342', nav: '#001122', text: '#333333' });
+      const night = css.slice(css.indexOf("html[data-theme-custom]:root[data-theme='dark']"));
+      expect(night).toContain('--navy: #001122;');
+      expect(night).not.toContain('--blue');
+      expect(night).not.toContain('--text');
+    });
+
+    /*
+     * Each rule still outranks the built-in palettes at `:root[data-theme=…]`
+     * through its type selector, rather than tying and leaving it to order.
+     */
+    it('outranks the built-in palettes rather than tying with them', () => {
+      for (const rule of themeStyleSheet({ brand: '#ff0000', nav: '#001122' }).split('}')) {
+        if (rule) expect(rule).toMatch(/^html\[data-theme-custom\]:root/);
+      }
     });
 
     it('never emits a value that did not survive sanitising', () => {
