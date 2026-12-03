@@ -18797,6 +18797,29 @@ span.deadline span.deadline-glyph,
   width: 100%;
 }
 
+/*
+ * v332 - a My Day row with no day icon: quiet work, and work started without
+ * a date. `.day-card` keeps a first column for the icon, so without one the
+ * title and the update box were laid into that 38px column instead, a word
+ * per line, on every screen size.
+ */
+.day-card.day-card-plain {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+/* The quiet row's title opens the work: styled like every other row title,
+   and a full thumb's height to tap. */
+.stale-row .today-copy > a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--text);
+  text-decoration: none;
+}
+.stale-row .today-copy > a:hover strong {
+  text-decoration: underline;
+}
+
 .quick-update {
   display: flex;
   flex-wrap: wrap;
@@ -18910,4 +18933,43 @@ span.deadline span.deadline-glyph,
 
 .setting-number small {
   color: var(--muted);
+}
+
+/*
+ * v332 - phones.
+ *
+ * An iPhone zooms the whole page in when a field whose text is smaller than
+ * 16px is tapped, and leaves it zoomed after. Fields across the app were 13.5
+ * to 15px, so New Work, Log done work, Settings and every filter bar did it.
+ * On a touch screen every field is at least 16px; the person's own text-size
+ * choice can still make it larger. `!important` because fields are sized by
+ * many component rules, and this one has to win over all of them on touch.
+ */
+@media (pointer: coarse), (max-width: 720px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']),
+  select,
+  textarea {
+    font-size: max(16px, var(--text-16)) !important;
+  }
+
+  /* At 16px a menu's longest choice ("All departments in your scope") is
+     wider than a 320px phone, and a select is as wide as its longest
+     choice. In a filter bar it takes the bar's width instead, and a choice
+     too long to show ends in an ellipsis. */
+  .filterbar label {
+    max-width: 100%;
+  }
+  /* The same in a Finding's fields: the hazard menu ("Chemicals and
+     hazardous substances") widened a finding's side panel past the screen. */
+  .filterbar select,
+  .esh-field select {
+    width: 100%;
+    min-width: 0;
+    text-overflow: ellipsis;
+  }
+
+  /* A back link is a thumb's target, not a line of text. */
+  .esh-back-link {
+    min-height: 44px;
+  }
 }

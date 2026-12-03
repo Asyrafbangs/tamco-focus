@@ -1,18 +1,28 @@
 import type { Metadata, Viewport } from 'next';
 
 import { AppHydration } from '@/components/AppHydration';
+import { ServiceWorkerRegistration } from '@/components/ServiceWorkerRegistration';
 
 import './globals.css';
 
 export const metadata: Metadata = {
   title: 'TAMCO Focus',
   description: 'Understand what needs attention today, and what to do next.',
+  applicationName: 'TAMCO Focus',
+  // v332 - installed to an iPhone home screen, it opens full screen under
+  // this name. The icon comes from `app/apple-icon.png`.
+  appleWebApp: { capable: true, title: 'TAMCO Focus', statusBarStyle: 'default' },
+  formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+    { media: '(prefers-color-scheme: dark)', color: '#081626' },
+  ],
 };
 
 /**
@@ -80,6 +90,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         {children}
         <AppHydration />
+        <ServiceWorkerRegistration />
       </body>
     </html>
   );

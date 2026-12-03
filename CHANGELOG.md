@@ -1,5 +1,34 @@
 # TAMCO Focus — Change Log
 
+## v332 Install to the home screen, and phone fields that do not zoom — 3 December 2026
+
+The team asked to keep TAMCO Focus on their phones like an app. This release makes it installable
+and fixes the one problem found across 22 pages checked at phone width.
+
+- **Install to the home screen.** A web app manifest (`app/manifest.ts`) names the app, opens it full
+  screen on My Day and gives it a "TF" icon in the brand blue, with a maskable version for Android
+  and a home-screen icon for iPhone. Nothing to install from a store; updates arrive as they do now.
+- **An offline page, and nothing else offline.** `public/sw.js` shows a "No connection" page when a
+  page cannot load, and reloads by itself when the connection returns. It caches no page and no
+  data on purpose: a safety application must never show yesterday's work as today's, and a cached
+  page could outlive a sign-out. It registers in production only, and the browser suite blocks it,
+  because requests it makes are not seen by `page.route`.
+- **Fields no longer make an iPhone zoom in.** An iPhone zooms the page when a field under 16px is
+  tapped. Fields were 13.5 to 15px on New Work, Log done work, Settings and every filter bar. On a
+  touch screen every field is now at least 16px, and still grows with the personal text size.
+  A menu in a filter bar or a Finding's fields takes the width it is given rather than its longest
+  choice, which at 16px was wider than a 320px phone (the Register's department filter, a
+  finding's hazard category).
+- **My Day's "Needs an update" and "Started without a date" rows were crushed** (from v329). They
+  have no day icon, but sat in a grid that keeps a 38px column for one, so the title and the update
+  box were laid into that column a word per line, on every screen size. They now use the full row,
+  and the title is styled like every other row title, 44px tall to tap.
+- **The Finding Register back link** is 44px tall on a touch screen.
+- The manifest, icons, service worker and offline page are served without a session, because a
+  phone fetches them before anybody signs in.
+
+No migration. Tests: e2e `install-and-phone-v332`.
+
 ## v331 Log done work, easier to use — 3 December 2026
 
 The Log done work page (v329) looked broken: the form and the list sat flush against the card edge,
