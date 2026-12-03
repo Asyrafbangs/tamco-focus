@@ -96,6 +96,10 @@ export function ThemeSettings({ initial }: { initial: ThemeColors }) {
         Nine colours, applied everywhere. Everything else — hovers, tinted panels, the focus ring —
         is derived from them, so you do not have to choose it.
       </p>
+      <p className="theme-intro">
+        They are your Day colours. Night mode keeps its own, so nothing turns dark on dark; only the
+        sidebar colour is used in both.
+      </p>
 
       <div className="theme-layout">
         <div className="theme-fields">

@@ -80,8 +80,13 @@ export function sanitiseTheme(input: unknown): ThemeColors {
  * settles it outright.
  *
  * The tints are mixed from the chosen colour rather than left as they were, so
- * a green brand does not leave pale blue panel backgrounds behind it. Mixing
- * against `--surface` means they follow light and dark without a second set.
+ * a green brand does not leave pale blue panel backgrounds behind it.
+ *
+ * v333 - a Day palette, not one for both. The nine colours are chosen against
+ * white: a navy primary reads well on a white card and disappears on Night's
+ * navy, which is exactly what happened - the selected tab and every primary
+ * button went dark on dark. So in Night the built-in dark palette stands, and
+ * only the sidebar colour carries over, because it holds white text in both.
  */
 export function themeStyleSheet(colors: ThemeColors): string {
   const clean = sanitiseTheme(colors);
@@ -120,7 +125,10 @@ export function themeStyleSheet(colors: ThemeColors): string {
     lines.push(`--red: ${clean.danger};`, tint('--red-bg', clean.danger, 10));
   }
 
-  return `html[data-theme-custom]:root{${lines.join('')}}`;
+  const day = `html[data-theme-custom]:root:not([data-theme='dark']){${lines.join('')}}`;
+  if (!clean.nav) return day;
+  const night = `--navy: ${clean.nav};--navy-2: color-mix(in srgb, ${clean.nav} 82%, #ffffff);`;
+  return `${day}html[data-theme-custom]:root[data-theme='dark']{${night}}`;
 }
 
 /** Relative luminance, per WCAG. */

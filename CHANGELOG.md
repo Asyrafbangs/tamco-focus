@@ -1,5 +1,20 @@
 # TAMCO Focus — Change Log
 
+## v333 Your colours in Day, readable colours in Night — 3 December 2026
+
+Reported from an iPhone in Night mode: the selected tab in the bottom bar and the New Work button
+had almost disappeared. The saved palette's primary colour was #0d2342, a navy chosen to read on
+white, and the palette applied in Night as well, where it sat on Night's own dark navy.
+
+- **The nine colours are a Day palette.** In Night the built-in dark palette stands, so nothing
+  turns dark on dark. Only the sidebar colour carries over, because it holds white text in both.
+- The first-paint script in the root layout writes the same two rules as `themeStyleSheet`, so
+  there is no flash of the Day colours on a Night page.
+- Settings › Appearance says so under the colours.
+
+No migration. Tests: unit `theme` (the palette applies in Day only; only the sidebar carries into
+Night; both rules still outrank the built-in palettes).
+
 ## v332 Install to the home screen, and phone fields that do not zoom — 3 December 2026
 
 The team asked to keep TAMCO Focus on their phones like an app. This release makes it installable

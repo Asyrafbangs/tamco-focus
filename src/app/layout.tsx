@@ -61,16 +61,21 @@ const themeBootstrap = `
                   text: '--text', muted: '--muted', success: '--green', warning: '--amber',
                   danger: '--red' };
       var css = '';
+      var navCss = '';
       for (var i = 0; i < allowed.length; i += 1) {
         var value = saved[allowed[i]];
         if (typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value)) {
           css += map[allowed[i]] + ':' + value + ';';
+          if (allowed[i] === 'nav') navCss = '--navy:' + value + ';';
         }
       }
       if (css) {
         var style = document.createElement('style');
         style.id = 'tamco-theme-boot';
-        style.textContent = 'html[data-theme-custom]:root{' + css + '}';
+        // v333 - the palette is a Day palette; Night keeps its own, bar the
+        // sidebar. The same two rules as themeStyleSheet in lib/theme.ts.
+        style.textContent = 'html[data-theme-custom]:root:not([data-theme="dark"]){' + css + '}' +
+          (navCss ? 'html[data-theme-custom]:root[data-theme="dark"]{' + navCss + '}' : '');
         document.head.appendChild(style);
         document.documentElement.setAttribute('data-theme-custom', '');
       }
