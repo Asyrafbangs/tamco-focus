@@ -102,8 +102,13 @@ test.describe('v329 follow-through', () => {
         .analyze();
       expect(scan.violations).toEqual([]);
 
+      // v331: an empty entry is stopped beside the field, with focus on it.
+      await page.getByRole('button', { name: 'Log it' }).click();
+      await expect(page.getByText('Say what you did.')).toBeVisible();
+      await expect(page.getByLabel('What did you do?')).toBeFocused();
+
       await page.getByLabel('What did you do?').fill(title);
-      await page.getByLabel('How long did it take?').selectOption({ label: '1 hour' });
+      await page.getByRole('radio', { name: '1 hour' }).check();
       await page.getByLabel('Who asked').fill('Line 3 supervisor');
       await page.getByRole('button', { name: 'Log it' }).click();
       await expect(page.getByRole('status')).toContainText('Logged');

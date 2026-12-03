@@ -30,6 +30,20 @@ const logSchema = z.object({
   idempotencyKey: z.string().min(8).max(128),
 });
 
+/**
+ * One message per field, so the form can put it beside the field that needs
+ * fixing. A single "say what, when and how long" for every mistake left people
+ * guessing which of the three was wrong.
+ */
+const FIELD_MESSAGES: Record<string, string> = {
+  title: 'Say what you did, in 200 characters or fewer.',
+  doneOn: 'Choose the day you did it.',
+  effortMinutes: 'Choose how long it took.',
+  requesterDepartmentId: 'Choose a department from the list.',
+  requesterName: 'Keep the name to 120 characters or fewer.',
+  note: 'Keep the note to 2,000 characters or fewer.',
+};
+
 export async function logDoneWork(formData: FormData): Promise<OperationResult> {
   await requireProfile();
   const parsed = logSchema.safeParse({
@@ -42,10 +56,12 @@ export async function logDoneWork(formData: FormData): Promise<OperationResult> 
     idempotencyKey: formData.get('idempotencyKey'),
   });
   if (!parsed.success) {
+    const field = String(parsed.error.issues[0]?.path[0] ?? '');
     return {
       ok: false,
       code: 'validation_failed',
-      message: 'Say what you did, the day you did it, and how long it took.',
+      message: FIELD_MESSAGES[field] ?? 'Nothing was logged. Reload the page and try again.',
+      detail: field in FIELD_MESSAGES ? { field } : undefined,
     };
   }
 

@@ -1,5 +1,28 @@
 # TAMCO Focus — Change Log
 
+## v331 Log done work, easier to use — 3 December 2026
+
+The Log done work page (v329) looked broken: the form and the list sat flush against the card edge,
+"My Day" floated as unstyled text, and a wide screen left half the card empty. Its errors and saving
+were also weak. This release reworks the page for phone and desktop.
+
+- **Layout.** The form and your log sit side by side on a wide screen, and the log stays in view
+  while you scroll. On a phone they stack, form first. Every card body is padded, including the
+  Team › Follow-through cards that share the styles.
+- **Quicker to fill in.** "Today" and "Yesterday" buttons beside the date, and six duration buttons
+  instead of a menu. Controls are 44 px tall for thumbs. The title no longer grabs focus on load,
+  which opened the phone keyboard over the page.
+- **Errors beside the field.** An empty title or a day out of range is caught before sending, shown
+  under the field, and focus moves to it. The server names the field that failed instead of one
+  message for all three.
+- **Safe saving.** A save that cannot reach the server keeps everything typed and says so. The
+  idempotency key now lasts until a save succeeds, so pressing Log it again after a dropped
+  connection cannot log the job twice.
+- **Clear outcome.** Success names the job, time and day, with Undo. The form clears for the next
+  job and keeps the day. The message sits at the top of the form, so it is in view on a phone.
+- **The log reads by day,** with a total for each day and for the 30 days. Remove asks once before
+  it removes.
+
 ## v330 Shared foundations — 3 December 2026
 
 From the architecture audit of 3 December 2026, which found the code sound but scattered: one rule
