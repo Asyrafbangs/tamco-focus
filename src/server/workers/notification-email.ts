@@ -2,6 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { Database } from '@/lib/database.types';
 import { notificationHref } from '@/domain/notification-link';
+import { renderEmailDocument } from '@/server/email/layout';
+import { notificationContent } from '@/server/email/notification-content';
 import { PermanentDeliveryError } from '@/server/workers/smtp-transport';
 
 type Client = SupabaseClient<Database, 'public'>;
@@ -127,22 +129,29 @@ export function renderNotificationEmail(input: RenderNotificationEmailInput) {
   const subject = `TAMCO Focus — ${title}`;
   const href = safeAppLink(input.appBaseUrl, notificationHref(input.notification));
   const buttonLabel = actionLabel(input.notification);
-  const statusLabel = input.notification.requires_action ? 'Action requested' : 'Notification';
-  const body = input.notification.body.trim();
-  const greeting = firstName(input.recipientName);
-
-  const text = [
-    `Hello ${greeting},`,
-    '',
+  const content = notificationContent({
+    kind: input.notification.kind,
     title,
-    body,
-    '',
-    `${buttonLabel}: ${href}`,
-    '',
-    'This email mirrors a notification recorded in TAMCO Focus. Opening it does not complete the requested work.',
-  ].join('\n');
+    body: input.notification.body,
+    entity_type: input.notification.entity_type,
+  });
 
-  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeNotificationHtml(subject)}</title></head><body style="margin:0;padding:0;background:#f5f6f8;color:#182235;font-family:Arial,'Helvetica Neue',sans-serif"><div style="display:none;max-height:0;overflow:hidden;opacity:0">${escapeNotificationHtml(body.slice(0, 180))}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#f5f6f8"><tr><td align="center" style="padding:32px 14px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:580px;border-collapse:separate;border-spacing:0;background:#ffffff;border:1px solid #dde3ea;border-radius:16px;overflow:hidden"><tr><td style="height:5px;background:#1668e8;font-size:0;line-height:0">&nbsp;</td></tr><tr><td style="padding:28px 32px 22px;border-bottom:1px solid #e7ebf0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="vertical-align:top"><div style="font-size:12px;line-height:16px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#1668e8">TAMCO Focus</div><div style="margin-top:6px;font-size:12px;line-height:18px;color:#66758a">${escapeNotificationHtml(statusLabel)}</div></td><td align="right" style="vertical-align:top"><div style="width:36px;height:36px;border-radius:10px;background:#0d2342;color:#ffffff;font-size:18px;font-weight:700;line-height:36px;text-align:center">T</div></td></tr></table></td></tr><tr><td style="padding:28px 32px 8px"><p style="margin:0 0 18px;font-size:14px;line-height:21px;color:#66758a">Hello ${escapeNotificationHtml(greeting)},</p><h1 style="margin:0;font-size:24px;line-height:31px;font-weight:700;letter-spacing:-.02em;color:#0d2342">${escapeNotificationHtml(title)}</h1><p style="margin:14px 0 0;font-size:15px;line-height:24px;color:#334155">${escapeNotificationHtml(body)}</p></td></tr><tr><td style="padding:20px 32px 32px"><a href="${escapeNotificationHtml(href)}" style="display:inline-block;padding:12px 18px;border-radius:9px;background:#1668e8;color:#ffffff;font-size:14px;line-height:18px;font-weight:700;text-decoration:none">${escapeNotificationHtml(buttonLabel)}</a><div style="margin-top:20px;padding-top:18px;border-top:1px solid #e7ebf0;font-size:11px;line-height:17px;color:#8995a5">This email mirrors a notification recorded in TAMCO Focus. Opening it does not complete the requested work.</div></td></tr></table></td></tr></table></body></html>`;
+  // v334 - laid out from the notice's parts, not printed as one sentence.
+  const { html, text } = renderEmailDocument({
+    product: 'TAMCO Focus',
+    subject,
+    preheader: content.intro ?? input.notification.body.trim(),
+    label: input.notification.requires_action ? { text: 'Action needed', tone: 'soon' } : undefined,
+    greeting: firstName(input.recipientName),
+    title: content.heading,
+    intro: content.intro,
+    blocks: content.blocks,
+    actions: [{ label: buttonLabel, href }],
+    footer: [
+      'You received this because of your work in TAMCO Focus. The same notice is in the bell in the app.',
+      'Opening this email does not complete anything.',
+    ],
+  });
 
   return { subject, html, text, href };
 }
