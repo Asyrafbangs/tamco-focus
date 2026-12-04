@@ -101,6 +101,8 @@ describe('v198 — the owner email', () => {
     expect(email.text).toContain('ESH verifies the correction before the finding is closed.');
     expect(email.text).toContain('Email replies are not added to the conversation.');
     expect(email.text).not.toMatch(/set password|create account|log ?in/i);
+    // The links carry access secrets; they must not leak as a referrer.
+    expect(email.html).toContain('<meta name="referrer" content="no-referrer">');
   });
 
   it('escapes what people typed', () => {

@@ -1,4 +1,9 @@
-import { escapeNotificationHtml as escape } from '@/server/workers/notification-email';
+import {
+  renderEmailDocument,
+  type EmailAction,
+  type EmailBlock,
+  type EmailDocument,
+} from '@/server/email/layout';
 
 /**
  * Finding Management email (v198, §9, §17).
@@ -8,6 +13,10 @@ import { escapeNotificationHtml as escape } from '@/server/workers/notification-
  * account, Set password or Login button, because there is no account; and
  * because replies to the mailbox are not read, the email says so and points
  * to the conversation instead.
+ *
+ * v334 - laid out with the shared email layout: the finding as a few labelled
+ * facts, the links as buttons, and how long a link works set apart as a note
+ * rather than lost in small print. The layout escapes every value it is given.
  */
 
 export interface EshEmailInput {
@@ -77,7 +86,7 @@ export interface WeeklyReportEmailInput {
   closedTo?: string | null;
 }
 
-const BRAND = '#174652';
+const PRODUCT = 'TAMCO ESH';
 
 function oneLine(value: string) {
   return value
@@ -87,33 +96,44 @@ function oneLine(value: string) {
 }
 
 function lifetime(minutes: number) {
+  // A week-long report link reads as "7 days", not "168 hours".
+  if (minutes >= 2880 && minutes % 1440 === 0) return `${minutes / 1440} days`;
   if (minutes >= 120 && minutes % 60 === 0) return `${minutes / 60} hours`;
   return `${minutes} minutes`;
 }
 
-function button(href: string, label: string, primary: boolean) {
-  return primary
-    ? `<a href="${escape(href)}" style="display:inline-block;margin:0 10px 10px 0;padding:13px 20px;border-radius:9px;background:${BRAND};color:#ffffff;font-size:15px;line-height:19px;font-weight:700;text-decoration:none">${escape(label)}</a>`
-    : `<a href="${escape(href)}" style="display:inline-block;margin:0 10px 10px 0;padding:12px 19px;border-radius:9px;border:1px solid #cfd8de;background:#ffffff;color:${BRAND};font-size:15px;line-height:19px;font-weight:600;text-decoration:none">${escape(label)}</a>`;
+/** "Due 18 Sept 2026" sits in a row already labelled Due, so the word is not said twice. */
+function dueValue(dueLabel: string) {
+  return dueLabel.replace(/^Due\s+/, '');
+}
+
+function contactLine(name: string | null | undefined, email: string | null | undefined) {
+  return name || email ? `ESH contact: ${[name, email].filter(Boolean).join(', ')}.` : '';
+}
+
+function rendered(doc: EmailDocument): RenderedEmail {
+  const { html, text } = renderEmailDocument(doc);
+  return { subject: doc.subject, html, text };
 }
 
 export function renderEshEmail(input: EshEmailInput): RenderedEmail {
   const reference = input.reference ? oneLine(input.reference) : '';
   const title = input.actionTitle ? oneLine(input.actionTitle).slice(0, 160) : '';
   const heading = [reference, title].filter(Boolean).join(' · ');
-  const meta = [input.location ? oneLine(input.location) : '', input.dueLabel ?? '']
-    .filter(Boolean)
-    .join(' · ');
+  const location = input.location ? oneLine(input.location) : '';
+  const due = input.dueLabel ? oneLine(input.dueLabel) : '';
 
   let subject: string;
   let headline: string;
   let lead: string;
-  const links: Array<{ href: string; label: string }> = [];
+  let label: EmailDocument['label'];
+  const links: EmailAction[] = [];
 
   switch (input.eventType) {
     case 'owner_assignment':
       subject = `Action assigned: ${heading}`;
       headline = 'You have a new action';
+      label = { text: 'Action needed', tone: 'soon' };
       lead = 'Please complete the action below and send your evidence to ESH for review.';
       if (input.actionUrl) links.push({ href: input.actionUrl, label: 'View finding & respond' });
       if (input.inboxUrl) links.push({ href: input.inboxUrl, label: 'View All My Actions' });
@@ -129,14 +149,17 @@ export function renderEshEmail(input: EshEmailInput): RenderedEmail {
       if (input.followupKind === 'owner_pre_due') {
         subject = `Due soon: ${heading}`;
         headline = 'Your action is due soon';
+        label = { text: 'Due soon', tone: 'soon' };
         lead = `A reminder while there is still time.${input.dueLabel ? ` ${input.dueLabel}.` : ''} Send ESH what you have done and they will review it.`;
       } else if (input.followupKind === 'owner_due') {
         subject = `Due today: ${heading}`;
         headline = 'Your action is due today';
+        label = { text: 'Due today', tone: 'soon' };
         lead = 'Send ESH what you have done, or tell them in the conversation where it stands.';
       } else {
         subject = `Overdue: ${heading}`;
         headline = days === 1 ? 'Your action is a day overdue' : 'Your action is overdue';
+        label = { text: 'Overdue', tone: 'late' };
         lead = `${days > 1 ? `This action passed its due date ${days} days ago. ` : 'This action has passed its due date. '}Send ESH what you have done, or tell them in the conversation what is holding it up.`;
       }
       if (input.actionUrl) links.push({ href: input.actionUrl, label: 'View finding & respond' });
@@ -147,7 +170,9 @@ export function renderEshEmail(input: EshEmailInput): RenderedEmail {
       const level = input.escalationLevel ?? 1;
       const days = input.daysOverdue ?? 0;
       subject = `Escalation level ${level}: ${heading}`;
-      headline = `An overdue action has been escalated to you (level ${level})`;
+      // The level is in the label above the title, so the title does not repeat it.
+      headline = 'An overdue action has been escalated to you';
+      label = { text: `Escalation level ${level}`, tone: 'late' };
       lead = `${input.ownerEmail ?? 'The Action Owner'} was asked to correct this${days > 0 ? ` and is ${days} ${days === 1 ? 'day' : 'days'} past the due date` : ''}. ESH is asking for your support to get it done. The action stays with its owner: you are not being asked to do the work or to close it.`;
       if (input.actionUrl) links.push({ href: input.actionUrl, label: 'Open the action' });
       break;
@@ -155,12 +180,14 @@ export function renderEshEmail(input: EshEmailInput): RenderedEmail {
     case 'review_reminder':
       subject = `Still waiting for review: ${heading}`;
       headline = 'A submission is still waiting for you';
+      label = { text: 'Review needed', tone: 'soon' };
       lead = `${input.ownerEmail ?? 'The Action Owner'} sent version ${input.submissionVersion ?? 1} for verification and nothing has been decided yet. The owner is not being chased while it sits with ESH.`;
       if (input.findingUrl) links.push({ href: input.findingUrl, label: 'Open the finding' });
       break;
     case 'effectiveness_due':
       subject = `Time to check it held: ${heading}`;
       headline = 'An effectiveness check is due';
+      label = { text: 'Action needed', tone: 'soon' };
       /*
        * v268 - addressed to ESH, never to the named checker. `checker` is free
        * text, often a supervisor with no contact record, so there is nobody to
@@ -173,6 +200,7 @@ export function renderEshEmail(input: EshEmailInput): RenderedEmail {
     case 'evidence_infected':
       subject = `Evidence quarantined: ${heading}`;
       headline = 'A file was quarantined after scanning';
+      label = { text: 'Action needed', tone: 'soon' };
       /*
        * v270 - the owner believes they have submitted evidence. Somebody has
        * to tell them otherwise, and nobody can if ESH is not told first.
@@ -184,6 +212,7 @@ export function renderEshEmail(input: EshEmailInput): RenderedEmail {
     case 'escalation_exhausted':
       subject = `Escalation exhausted: ${heading}`;
       headline = 'The last escalation level has been reached';
+      label = { text: 'Decision needed', tone: 'late' };
       lead = `${input.ownerEmail ?? 'The Action Owner'} is ${(input.daysOverdue ?? 0) > 0 ? `${input.daysOverdue} ${input.daysOverdue === 1 ? 'day' : 'days'} ` : ''}overdue and every configured level has been told. There is no further level: this is now a decision for ESH.`;
       if (input.findingUrl) links.push({ href: input.findingUrl, label: 'Open the finding' });
       break;
@@ -202,6 +231,7 @@ export function renderEshEmail(input: EshEmailInput): RenderedEmail {
     case 'changes_requested':
       subject = `More needed: ${heading}`;
       headline = 'ESH needs a little more';
+      label = { text: 'Action needed', tone: 'soon' };
       lead =
         'ESH has looked at what you sent and asked for more before this can be closed. The details are in the conversation.';
       if (input.actionUrl) links.push({ href: input.actionUrl, label: 'Open the conversation' });
@@ -221,6 +251,7 @@ export function renderEshEmail(input: EshEmailInput): RenderedEmail {
     case 'finding_reopened':
       subject = `Reopened: ${heading}`;
       headline = 'This finding has been reopened';
+      label = { text: 'Action needed', tone: 'soon' };
       lead = 'ESH reopened it, so the action is with you again. The reason is in the conversation.';
       if (input.actionUrl) links.push({ href: input.actionUrl, label: 'View finding & respond' });
       if (input.inboxUrl) links.push({ href: input.inboxUrl, label: 'View All My Actions' });
@@ -234,6 +265,7 @@ export function renderEshEmail(input: EshEmailInput): RenderedEmail {
     case 'submission_received':
       subject = `Ready for review: ${heading}`;
       headline = 'An action is ready for your review';
+      label = { text: 'Review needed', tone: 'soon' };
       lead = `${input.ownerEmail ?? 'The Action Owner'} submitted version ${input.submissionVersion ?? 1} for ESH verification.`;
       if (input.findingUrl) links.push({ href: input.findingUrl, label: 'Open the finding' });
       break;
@@ -270,10 +302,7 @@ export function renderEshEmail(input: EshEmailInput): RenderedEmail {
       : input.eventType === 'access_link'
         ? `This link works once and for ${lifetime(input.expiresMinutes)}. If it has expired, ask for another from the page it opens.`
         : `Your secure links open ${links.length > 1 ? 'the assigned action or your list of open actions' : 'the assigned action'}. No account creation or password is needed. Each link works once on a device, for ${lifetime(input.expiresMinutes)}; after that the page offers a new one.`;
-  const contact =
-    !forStaff && (input.eshContactName || input.eshContactEmail)
-      ? `ESH contact: ${[input.eshContactName, input.eshContactEmail].filter(Boolean).join(', ')}.`
-      : '';
+  const contact = forStaff ? '' : contactLine(input.eshContactName, input.eshContactEmail);
   const verification =
     input.eventType === 'access_link' || forStaff || noLinks
       ? ''
@@ -286,33 +315,34 @@ export function renderEshEmail(input: EshEmailInput): RenderedEmail {
       ? 'This mailbox is not monitored. Reply in the finding’s conversation.'
       : 'Please respond through the secure link. Email replies are not added to the conversation.';
 
-  const text = [
-    headline,
-    '',
-    lead,
-    '',
-    heading,
-    meta,
-    '',
-    ...links.map((link) => `${link.label}: ${link.href}`),
-    '',
-    validity,
-    verification,
-    contact,
-    '',
-    unmonitored,
-  ]
-    .filter((line, index, all) => !(line === '' && all[index - 1] === ''))
-    .join('\n')
-    .trim();
+  const facts = [
+    { label: 'Reference', value: reference },
+    { label: 'Action', value: title },
+    { label: 'Location', value: location },
+    { label: 'Due', value: due ? dueValue(due) : '' },
+  ].filter((row) => row.value);
+  const blocks: EmailBlock[] = [];
+  if (facts.length) blocks.push({ kind: 'facts', rows: facts });
+  // An escalation recipient is told plainly what is, and is not, theirs to do.
+  if (input.eventType === 'escalation' && verification) {
+    blocks.push({ kind: 'next', text: verification });
+  }
 
-  const card = heading
-    ? `<tr><td style="padding:0 32px 22px"><div style="padding:20px 22px;border-radius:12px;background:#f3f5f8"><div style="font-size:17px;line-height:24px;font-weight:700;color:#1b2b36">${escape(heading)}</div>${meta ? `<div style="margin-top:8px;font-size:14px;line-height:20px;color:#5f6f7c">${escape(meta)}</div>` : ''}</div></td></tr>`
-    : '';
-
-  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>${escape(subject)}</title></head><body style="margin:0;padding:0;background:#f3f5f8;color:#1b2b36;font-family:Arial,'Helvetica Neue',sans-serif"><div style="display:none;max-height:0;overflow:hidden;opacity:0">${escape(lead)}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#f3f5f8"><tr><td align="center" style="padding:32px 14px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;border-collapse:separate;border-spacing:0;background:#ffffff;border:1px solid #dde3ea;border-radius:16px"><tr><td style="padding:28px 32px 6px"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="width:36px;height:36px;border-radius:9px;background:${BRAND};color:#ffffff;font-size:18px;font-weight:700;line-height:36px;text-align:center">E</td><td style="padding-left:12px;font-size:17px;font-weight:700;color:#1b2b36">TAMCO ESH</td></tr></table></td></tr><tr><td style="padding:22px 32px 18px"><h1 style="margin:0;font-size:26px;line-height:33px;font-weight:700;color:#1b2b36">${escape(headline)}</h1><p style="margin:10px 0 0;font-size:16px;line-height:24px;color:#5f6f7c">${escape(lead)}</p></td></tr>${card}<tr><td style="padding:0 32px 8px">${links.map((link, index) => button(link.href, link.label, index === 0)).join('')}</td></tr><tr><td style="padding:6px 32px 28px;font-size:14px;line-height:21px;color:#5f6f7c"><p style="margin:0 0 10px">${escape(validity)}</p>${verification ? `<p style="margin:0 0 10px">${escape(verification)}</p>` : ''}${contact ? `<p style="margin:0 0 10px">${escape(contact)}</p>` : ''}<p style="margin:14px 0 0;padding-top:14px;border-top:1px solid #e7ebf0;font-size:12px;line-height:18px;color:#7a8894">${escape(unmonitored)}</p></td></tr></table></td></tr></table></body></html>`;
-
-  return { subject, html, text };
+  return rendered({
+    product: PRODUCT,
+    subject,
+    preheader: lead,
+    label,
+    title: headline,
+    intro: lead,
+    blocks,
+    actions: links,
+    notes: [validity, input.eventType === 'escalation' ? '' : verification, contact].filter(
+      Boolean,
+    ),
+    footer: [unmonitored],
+    noReferrer: true,
+  });
 }
 
 /** Concise v204 leadership delivery; all finding detail stays behind the link. */
@@ -331,34 +361,73 @@ export function renderWeeklyReportEmail(input: WeeklyReportEmailInput): Rendered
       ? `Showing ${departments.length} of ${input.departmentTotal} departments.`
       : '';
   const overdue = input.overdue ?? [];
-  const departmentLines = departments.map(
-    (row) =>
-      `${row.department}: ${row.open} open, ${row.overdue} overdue, ${row.awaiting} awaiting review, ${row.closed} closed`,
-  );
-  const overdueLines = overdue.map(
-    (row) =>
-      `${row.reference} · ${row.title}${row.owner ? ` · ${row.owner}` : ''} · ${row.dueLabel}`,
-  );
+  const day = (value: string) =>
+    new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: input.timeZone }).format(
+      new Date(value),
+    );
   const closedPeriod =
-    input.closedFrom && input.closedTo
-      ? `Closed: ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: input.timeZone }).format(new Date(input.closedFrom))} to ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: input.timeZone }).format(new Date(input.closedTo))}`
-      : '';
+    input.closedFrom && input.closedTo ? `${day(input.closedFrom)} to ${day(input.closedTo)}` : '';
   const validity = `This individual link works once and for ${lifetime(input.expiresMinutes)}. It opens a read-only report; do not forward it.`;
-  const text = [
-    reportName,
-    `Saved snapshot captured ${captured}.`,
-    closedPeriod,
-    summary,
-    '',
-    ...(departmentLines.length ? ['By department:', ...departmentLines, shown, ''] : []),
-    ...(overdueLines.length ? ['Overdue and waiting on their owner:', ...overdueLines, ''] : []),
-    `Open weekly report: ${input.reportUrl}`,
-    '',
-    validity,
-    'Restricted findings are excluded. Email replies are not monitored.',
-  ].join('\n');
-  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>${escape(subject)}</title></head><body style="margin:0;padding:0;background:#f3f5f8;color:#1b2b36;font-family:Arial,'Helvetica Neue',sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#f3f5f8"><tr><td align="center" style="padding:32px 14px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border:1px solid #dde3ea;border-radius:16px"><tr><td style="padding:28px 32px 8px;font-size:17px;font-weight:700;color:#1b2b36">TAMCO ESH</td></tr><tr><td style="padding:14px 32px 18px"><h1 style="margin:0;font-size:26px;line-height:33px">${escape(reportName)}</h1><p style="margin:10px 0 0;color:#5f6f7c">Saved snapshot captured ${escape(captured)}.</p></td></tr><tr><td style="padding:0 32px 22px"><div style="padding:18px;border-radius:12px;background:#f3f5f8;font-weight:700">${escape(summary)}</div>${closedPeriod ? `<div style="margin-top:8px;font-size:13px;color:#5f6f7c">${escape(closedPeriod)}</div>` : ''}</td></tr>${departments.length ? `<tr><td style="padding:0 32px 18px"><table role="presentation" width="100%" style="border-collapse:collapse;font-size:14px"><tr><th align="left" style="padding:6px 0;color:#5f6f7c;font-weight:600">Department</th><th align="right" style="padding:6px 0;color:#5f6f7c;font-weight:600">Open</th><th align="right" style="padding:6px 0;color:#5f6f7c;font-weight:600">Overdue</th><th align="right" style="padding:6px 0;color:#5f6f7c;font-weight:600">Review</th><th align="right" style="padding:6px 0;color:#5f6f7c;font-weight:600">Closed</th></tr>${departments.map((row) => `<tr><td style="padding:6px 0;border-top:1px solid #e7ebf0">${escape(row.department)}</td><td align="right" style="padding:6px 0;border-top:1px solid #e7ebf0">${row.open}</td><td align="right" style="padding:6px 0;border-top:1px solid #e7ebf0">${row.overdue}</td><td align="right" style="padding:6px 0;border-top:1px solid #e7ebf0">${row.awaiting}</td><td align="right" style="padding:6px 0;border-top:1px solid #e7ebf0">${row.closed}</td></tr>`).join('')}</table>${shown ? `<div style="margin-top:8px;font-size:13px;color:#5f6f7c">${escape(shown)}</div>` : ''}</td></tr>` : ''}${overdue.length ? `<tr><td style="padding:0 32px 18px"><div style="font-size:14px;font-weight:700;color:#1b2b36;margin-bottom:8px">Overdue and waiting on their owner</div>${overdue.map((row) => `<div style="padding:8px 0;border-top:1px solid #e7ebf0;font-size:14px;line-height:20px"><strong>${escape(row.reference)}</strong> · ${escape(row.title)}<div style="color:#5f6f7c;font-size:13px">${escape([row.owner, row.dueLabel].filter(Boolean).join(' · '))}</div></div>`).join('')}</td></tr>` : ''}<tr><td style="padding:0 32px 12px">${button(input.reportUrl, 'Open weekly report', true)}</td></tr><tr><td style="padding:4px 32px 28px;color:#5f6f7c;font-size:14px;line-height:21px"><p>${escape(validity)}</p><p>Restricted findings are excluded. Email replies are not monitored.</p></td></tr></table></td></tr></table></body></html>`;
-  return { subject, html, text };
+
+  const blocks: EmailBlock[] = [
+    {
+      kind: 'facts',
+      rows: [
+        { label: 'Open', value: String(input.counts.open) },
+        { label: 'Overdue', value: String(input.counts.overdue) },
+        { label: 'Awaiting review', value: String(input.counts.awaiting) },
+        {
+          label: 'Closed last week',
+          value: `${input.counts.closed}${closedPeriod ? ` (${closedPeriod})` : ''}`,
+        },
+      ],
+    },
+  ];
+  if (departments.length) {
+    blocks.push({
+      kind: 'table',
+      heading: 'By department',
+      columns: [
+        { label: 'Department' },
+        { label: 'Open', align: 'right' },
+        { label: 'Overdue', align: 'right' },
+        { label: 'Review', align: 'right' },
+        { label: 'Closed', align: 'right' },
+      ],
+      rows: departments.map((row) => [
+        oneLine(row.department),
+        String(row.open),
+        String(row.overdue),
+        String(row.awaiting),
+        String(row.closed),
+      ]),
+      note: shown || undefined,
+    });
+  }
+  if (overdue.length) {
+    blocks.push({
+      kind: 'items',
+      heading: 'Overdue and waiting on their owner',
+      items: overdue.map((row) => ({
+        title: oneLine(`${row.reference} · ${row.title}`),
+        meta: row.owner ?? undefined,
+        tag: row.dueLabel ? { label: row.dueLabel, tone: 'late' as const } : undefined,
+      })),
+    });
+  }
+
+  return rendered({
+    product: PRODUCT,
+    subject,
+    preheader: summary,
+    title: reportName,
+    intro: `Saved snapshot captured ${captured}.`,
+    blocks,
+    actions: [{ label: 'Open weekly report', href: input.reportUrl }],
+    notes: [validity, 'Restricted findings are excluded.'],
+    footer: ['Email replies are not monitored.'],
+    noReferrer: true,
+  });
 }
 
 /** "Due 18 Sep 2026", with the time when one was set, in the organisation's zone. */
@@ -384,9 +453,6 @@ export function emailDueLabel(
   }).format(due);
   return `Due ${date}, ${time}`;
 }
-
-/** The plain-text part is assembled line by line; this is that line break. */
-const LINE = String.fromCharCode(10);
 
 export interface DigestItem {
   reference: string | null;
@@ -443,53 +509,56 @@ export function renderEshDigestEmail(input: EshDigestEmailInput): RenderedEmail 
         ? 'These are existing findings, now recorded in TAMCO ESH. Their dates are the ones already agreed, so some may already be past due.'
         : 'Here is everything waiting on you today, in one message rather than one each.';
 
-  const rows = input.items.map((item) => {
-    const heading = [item.reference, item.title].filter(Boolean).join(' · ');
-    const detail = [item.dueLabel, item.escalationLevel ? `Level ${item.escalationLevel}` : '']
-      .filter(Boolean)
-      .join(' · ');
-    return { heading: oneLine(heading).slice(0, 160), detail, url: item.actionUrl ?? null };
+  const items = input.items.map((item) => {
+    const heading = oneLine([item.reference, item.title].filter(Boolean).join(' · ')).slice(0, 160);
+    const due = item.dueLabel ? oneLine(item.dueLabel) : '';
+    const overdue = /^overdue/i.test(due);
+    // Escalated actions are overdue by definition, so the level is what sets one apart.
+    const tag = item.escalationLevel
+      ? { label: `Level ${item.escalationLevel}`, tone: 'late' as const }
+      : overdue
+        ? { label: due, tone: 'late' as const }
+        : undefined;
+    const meta = item.escalationLevel || !overdue ? due : '';
+    return { title: heading, meta: meta || undefined, tag, href: item.actionUrl || undefined };
   });
+
+  /*
+   * An escalation recipient has no list of their own, only one link per action.
+   * Each action's title is its link, so a long digest stays a list rather than
+   * a wall of buttons; a single action also gets the button.
+   */
+  const actions: EmailAction[] = [];
+  if (input.inboxUrl) {
+    actions.push({ label: 'View All My Actions', href: input.inboxUrl });
+  } else {
+    const linked = input.items.filter((item) => item.actionUrl);
+    if (linked.length === 1) {
+      const only = linked[0]!;
+      const name = only.reference ? oneLine(only.reference) : 'the action';
+      actions.push({ label: `Open ${name}`, href: only.actionUrl! });
+    }
+  }
 
   const validity = input.inboxUrl
     ? `Your link works once on this device, for ${lifetime(input.expiresMinutes)}; after that the page offers a new one.`
     : `Each link works once on this device, for ${lifetime(input.expiresMinutes)}.`;
-  const contact =
-    input.eshContactName || input.eshContactEmail
-      ? `ESH contact: ${[input.eshContactName, input.eshContactEmail].filter(Boolean).join(', ')}.`
-      : '';
-  const unmonitored = 'Please respond through the secure link. Email replies are not read.';
+  const contact = contactLine(input.eshContactName, input.eshContactEmail);
 
-  const text = [
-    headline,
-    '',
-    lead,
-    '',
-    ...rows.map((row) =>
-      [`- ${row.heading}`, row.detail ? `  ${row.detail}` : '', row.url ? `  ${row.url}` : '']
-        .filter(Boolean)
-        .join(LINE),
-    ),
-    '',
-    input.inboxUrl ? `View All My Actions: ${input.inboxUrl}` : '',
-    '',
-    validity,
-    contact,
-    '',
-    unmonitored,
-  ]
-    .filter((line, index, all) => !(line === '' && all[index - 1] === ''))
-    .join(LINE)
-    .trim();
-
-  const list = rows
-    .map(
-      (row) =>
-        `<tr><td style="padding:0 32px 12px"><div style="padding:16px 18px;border-radius:12px;background:#f3f5f8"><div style="font-size:15px;line-height:22px;font-weight:700;color:#1b2b36">${escape(row.heading)}</div>${row.detail ? `<div style="margin-top:6px;font-size:13px;line-height:19px;color:#5f6f7c">${escape(row.detail)}</div>` : ''}${row.url ? `<div style="margin-top:10px">${button(row.url, 'Open this action', false)}</div>` : ''}</div></td></tr>`,
-    )
-    .join('');
-
-  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>${escape(subject)}</title></head><body style="margin:0;padding:0;background:#f3f5f8;color:#1b2b36;font-family:Arial,'Helvetica Neue',sans-serif"><div style="display:none;max-height:0;overflow:hidden;opacity:0">${escape(lead)}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#f3f5f8"><tr><td align="center" style="padding:32px 14px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;border-collapse:separate;border-spacing:0;background:#ffffff;border:1px solid #dde3ea;border-radius:16px"><tr><td style="padding:28px 32px 6px"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="width:36px;height:36px;border-radius:9px;background:${BRAND};color:#ffffff;font-size:18px;font-weight:700;line-height:36px;text-align:center">E</td><td style="padding-left:12px;font-size:17px;font-weight:700;color:#1b2b36">TAMCO ESH</td></tr></table></td></tr><tr><td style="padding:22px 32px 18px"><h1 style="margin:0;font-size:26px;line-height:33px;font-weight:700;color:#1b2b36">${escape(headline)}</h1><p style="margin:10px 0 0;font-size:16px;line-height:24px;color:#5f6f7c">${escape(lead)}</p></td></tr>${list}${input.inboxUrl ? `<tr><td style="padding:6px 32px 8px">${button(input.inboxUrl, 'View All My Actions', true)}</td></tr>` : ''}<tr><td style="padding:6px 32px 28px;font-size:14px;line-height:21px;color:#5f6f7c"><p style="margin:0 0 10px">${escape(validity)}</p>${contact ? `<p style="margin:0 0 10px">${escape(contact)}</p>` : ''}<p style="margin:14px 0 0;padding-top:14px;border-top:1px solid #e7ebf0;font-size:12px;line-height:18px;color:#7a8894">${escape(unmonitored)}</p></td></tr></table></td></tr></table></body></html>`;
-
-  return { subject, html, text };
+  return rendered({
+    product: PRODUCT,
+    subject,
+    preheader: lead,
+    label:
+      input.eventType === 'escalation_digest'
+        ? { text: `Escalation level ${level}`, tone: 'late' }
+        : { text: 'Action needed', tone: 'soon' },
+    title: headline,
+    intro: lead,
+    blocks: [{ kind: 'items', items }],
+    actions,
+    notes: [validity, contact].filter(Boolean),
+    footer: ['Please respond through the secure link. Email replies are not read.'],
+    noReferrer: true,
+  });
 }

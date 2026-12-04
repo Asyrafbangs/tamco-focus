@@ -2,6 +2,12 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { calendarDaysSince, formatDurationWords, staleAgeMs } from '@/domain/duration';
 import { weeklyWindow, type WeeklyWindow } from '@/domain/weekly-schedule';
+import {
+  renderEmailDocument,
+  type EmailBlock,
+  type EmailItem,
+  type Tone,
+} from '@/server/email/layout';
 import { PermanentDeliveryError } from '@/server/workers/smtp-transport';
 import type { Database } from '@/lib/database.types';
 import { formatEffort } from '@/domain/follow-through';
@@ -559,27 +565,50 @@ function teamDigest(input: RenderSummaryInput) {
   );
 }
 
-function renderItemRows(items: DigestItem[]) {
-  return items
-    .map(
-      (item) =>
-        `<tr><td style="padding:14px 0;border-top:1px solid #e7ebf0;vertical-align:top"><div style="font-size:15px;line-height:21px;font-weight:650;color:#182235">${escapeHtml(item.title)}</div><div style="padding-top:4px;font-size:13px;line-height:19px;color:#66758a">${escapeHtml(item.label)}&nbsp;&nbsp;·&nbsp;&nbsp;${escapeHtml(item.detail)}</div></td></tr>`,
-    )
-    .join('');
+/*
+ * v334 — a digest item's detail carries its date as one of its parts
+ * ("Shared work · Due Thu 3 Sep"). On the shared email layout that part
+ * becomes the item's tag, coloured by what it means — overdue, due, done —
+ * and the rest stays as the quiet line under the title.
+ */
+function emailItem(item: DigestItem, showLabel: boolean): EmailItem {
+  const parts = item.detail.split(' · ');
+  const at = parts.findIndex((part) => /^(Overdue|Due|Completed)\b/.test(part));
+  const when = at >= 0 ? parts[at]! : null;
+  const completedFor = when?.match(/^Completed (for .+)$/);
+  const rest = parts.filter((_, index) => index !== at);
+  if (completedFor) rest.push(completedFor[1]!);
+  const meta = [...(showLabel ? [item.label] : []), ...rest].filter(Boolean).join(' · ');
+  const tone: Tone = when?.startsWith('Overdue')
+    ? 'late'
+    : when?.startsWith('Due')
+      ? 'soon'
+      : 'done';
+  return {
+    title: item.title,
+    ...(meta ? { meta } : {}),
+    ...(when ? { tag: { label: completedFor ? 'Completed' : when, tone } } : {}),
+  };
 }
 
-function renderSection(
-  title: string,
+function itemsBlock(
+  heading: string,
   items: DigestItem[],
   limit: number,
-  footer?: { href: string; label: string },
-) {
-  if (!items.length) return '';
+  more: (remaining: number) => string,
+  showLabel = true,
+): EmailBlock[] {
+  if (!items.length) return [];
   const visible = items.slice(0, limit);
   const remaining = items.length - visible.length;
-  const footerText =
-    remaining > 0 ? `+ ${remaining} more · ${footer?.label ?? 'View all'}` : footer?.label;
-  return `<tr><td style="padding:26px 32px 0"><div style="font-size:12px;line-height:16px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#0d2342">${escapeHtml(title)}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-top:9px">${renderItemRows(visible)}</table>${footer && footerText ? `<div style="padding-top:10px;font-size:13px;line-height:18px"><a href="${escapeHtml(footer.href)}" style="color:#1668e8;text-decoration:none;font-weight:600">${escapeHtml(footerText)}</a></div>` : remaining > 0 ? `<div style="padding-top:10px;font-size:13px;line-height:18px;color:#66758a">+ ${remaining} more</div>` : ''}</td></tr>`;
+  return [
+    {
+      kind: 'items',
+      heading,
+      items: visible.map((item) => emailItem(item, showLabel)),
+      ...(remaining > 0 ? { more: more(remaining) } : {}),
+    },
+  ];
 }
 
 /** Builds the small decision-ready digest without reading the database or clock. */
@@ -694,9 +723,6 @@ export function renderSummary(input: RenderSummaryInput) {
     `Open My Day: ${myDayHref}`,
   ].join('\n');
 
-  const attentionHtml = personal.attention.length
-    ? renderSection('Needs attention', personal.attention, itemLimit)
-    : `<tr><td style="padding:24px 32px 0"><div style="font-size:12px;line-height:16px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#0d2342">Needs attention</div><div style="margin-top:10px;padding:12px 14px;border:1px solid #d9eee3;border-radius:10px;background:#f3faf6;font-size:14px;line-height:20px;color:#277a4f">Nothing urgent needs your attention.</div></td></tr>`;
   const teamItems: DigestItem[] = team.map((row) => ({
     key: row.userId,
     title: row.fullName,
@@ -710,7 +736,87 @@ export function renderSummary(input: RenderSummaryInput) {
     `${personal.commitments.length} this week`,
     `${personal.completed.length} completed last week`,
   ].join('  ·  ');
-  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title></head><body style="margin:0;padding:0;background:#f5f6f8;color:#182235;font-family:Arial,'Helvetica Neue',sans-serif"><div style="display:none;max-height:0;overflow:hidden;opacity:0">${escapeHtml(summaryLine)}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#f5f6f8"><tr><td align="center" style="padding:32px 14px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:620px;border-collapse:separate;border-spacing:0;background:#ffffff;border:1px solid #dde3ea;border-radius:16px;overflow:hidden"><tr><td style="height:5px;background:#1668e8;font-size:0;line-height:0">&nbsp;</td></tr><tr><td style="padding:28px 32px 22px;border-bottom:1px solid #e7ebf0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="vertical-align:top"><div style="font-size:12px;line-height:16px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#1668e8">TAMCO Focus</div><h1 style="margin:8px 0 0;font-size:26px;line-height:32px;font-weight:700;letter-spacing:-.02em;color:#0d2342">Your week at a glance</h1><div style="margin-top:7px;font-size:13px;line-height:19px;color:#66758a">${escapeHtml(formatWeekRange(window, timeZone))}</div></td><td align="right" style="vertical-align:top"><div style="width:36px;height:36px;border-radius:10px;background:#0d2342;color:#ffffff;font-size:18px;font-weight:700;line-height:36px;text-align:center">T</div></td></tr></table><p style="margin:20px 0 0;font-size:15px;line-height:23px;color:#334155">Hello ${escapeHtml(firstName(input.profile.full_name))}, here is the small set of things most useful for the week ahead.</p><div style="margin-top:16px;padding:10px 12px;border-radius:9px;background:#f7f9fb;font-size:12px;line-height:18px;color:#66758a">${escapeHtml(summaryLine)}</div></td></tr>${attentionHtml}${renderSection('This week', personal.commitments, itemLimit)}${renderSection('Completed last week', personal.completed, itemLimit, { href: completedHref, label: 'View completed' })}${renderSection('Small work you logged', loggedItems, itemLimit)}${renderSection('Team needs attention', teamItems, 5, { href: teamHref, label: 'Open Team attention' })}${renderSection('Small work your team logged', teamLoggedItems, 10, { href: followThroughHref, label: 'Open Follow-through' })}<tr><td style="padding:28px 32px 32px"><a href="${escapeHtml(myDayHref)}" style="display:inline-block;padding:12px 18px;border-radius:9px;background:#1668e8;color:#ffffff;font-size:14px;line-height:18px;font-weight:700;text-decoration:none">Open My Day</a><div style="margin-top:18px;font-size:11px;line-height:17px;color:#8995a5">Generated from recorded work, routine, contribution, review and support activity. No separate weekly report is required.</div></td></tr></table></td></tr></table></body></html>`;
+  // v334 — the shared email layout, so the summary reads like every other email.
+  const { html } = renderEmailDocument({
+    product: 'TAMCO Focus',
+    subject,
+    preheader: summaryLine,
+    greeting: firstName(input.profile.full_name),
+    title: 'Your week at a glance',
+    intro: formatWeekRange(window, timeZone),
+    blocks: [
+      {
+        kind: 'facts',
+        rows: [
+          {
+            label: 'Needs attention',
+            value: personal.attention.length ? String(personal.attention.length) : 'Nothing urgent',
+          },
+          { label: 'This week', value: String(personal.commitments.length) },
+          { label: 'Completed last week', value: String(personal.completed.length) },
+        ],
+      },
+      ...(personal.attention.length
+        ? itemsBlock(
+            'Needs attention',
+            personal.attention,
+            itemLimit,
+            (count) => `${count} more in TAMCO Focus`,
+          )
+        : [
+            {
+              kind: 'items' as const,
+              heading: 'Needs attention',
+              items: [{ title: 'Nothing urgent needs your attention.' }],
+            },
+          ]),
+      ...itemsBlock(
+        'This week',
+        personal.commitments,
+        itemLimit,
+        (count) => `${count} more in My Day`,
+      ),
+      ...itemsBlock(
+        'Completed last week',
+        personal.completed,
+        itemLimit,
+        (count) => `${count} more under View completed`,
+      ),
+      ...itemsBlock(
+        'Small work you logged',
+        loggedItems,
+        itemLimit,
+        (count) => `${count} more`,
+        false,
+      ),
+      ...itemsBlock(
+        'Team needs attention',
+        teamItems,
+        5,
+        (count) => `${count} more ${count === 1 ? 'person' : 'people'} under Open Team attention`,
+        false,
+      ),
+      ...itemsBlock(
+        'Small work your team logged',
+        teamLoggedItems,
+        10,
+        (count) => `${count} more under Open Follow-through`,
+        false,
+      ),
+    ],
+    actions: [
+      { label: 'Open My Day', href: myDayHref },
+      ...(personal.completed.length ? [{ label: 'View completed', href: completedHref }] : []),
+      ...(teamItems.length ? [{ label: 'Open Team attention', href: teamHref }] : []),
+      ...(teamLoggedItems.length
+        ? [{ label: 'Open Follow-through', href: followThroughHref }]
+        : []),
+    ],
+    footer: [
+      'Generated from recorded work, routine, contribution, review and support activity.',
+      'No separate weekly report is required.',
+    ],
+  });
   return { subject, text, html };
 }
 

@@ -43,6 +43,7 @@ describe('an owner digest', () => {
       'View All My Actions: https://focus.example/respond/access?for=actions#secret',
     );
     expect(rendered.text.match(/https:\/\/focus\.example/g)).toHaveLength(1);
+    expect(rendered.html).toContain('<meta name="referrer" content="no-referrer">');
   });
 
   it('still says who to talk to and that replies are not read', () => {

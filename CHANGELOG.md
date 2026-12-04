@@ -1,5 +1,31 @@
 # TAMCO Focus — Change Log
 
+## v334 Emails that read at a glance — 4 December 2026
+
+The Product Owner found the emails messy: every notice printed its facts as one run-on sentence
+("A is due 4 Dec; B is due 4 Dec; and 1 more. If it will not be ready…"), and notification mail,
+the Monday summary and Finding Management mail each had a different hand-built layout.
+
+- **One layout for every email** (`src/server/email/layout.ts`): product name, an "Action needed"
+  tag only when something is asked, a short title, one line of context, then the specifics as
+  blocks — a list of work with coloured date tags, a few facts, a quoted message, and "What to do"
+  set apart — one button, and small print last. Tables and inline styles, with Outlook in mind.
+- **Notices are laid out from their parts** (`src/server/email/notification-content.ts`). Lists of
+  work become rows with "Due 4 Dec" or "64 days late"; a moved date becomes who moved it, the new
+  and old dates, how late it was, and the reason quoted; an update request quotes what was asked
+  under the step it is about; a contribution shows its parent task and date. A notice in any other
+  shape is shown as written, so nothing is lost.
+- **The Monday summary** keeps every section, now as headed lists with tags, the counts as three
+  short rows at the top, and each section's link as a button.
+- **Finding Management mail** keeps its secure links, link lifetimes and no-referrer rule; the
+  finding card is now labelled rows, the weekly report's departments a table, and an escalation
+  digest lists each action with its own link instead of one button per action.
+- A link lifetime of whole days reads as days ("7 days", not "168 hours").
+
+No database change. Subjects, links and button names are unchanged. Tests: unit
+`notification-content-v334` (every notice shape, from real notices), and the email tests updated
+where they asserted the old markup.
+
 ## v333 Your colours in Day, readable colours in Night — 3 December 2026
 
 Reported from an iPhone in Night mode: the selected tab in the bottom bar and the New Work button

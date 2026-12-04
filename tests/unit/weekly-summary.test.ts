@@ -226,7 +226,7 @@ describe('weekly email HTML safety and envelope', () => {
     });
 
     expect(html).toContain('role="presentation"');
-    expect(html).toContain('max-width:620px');
+    expect(html).toContain('max-width:560px');
     expect(html).toContain('Your week at a glance');
     expect(html).not.toContain('linear-gradient');
     expect(html).toContain('href="http://localhost:3000/today"');

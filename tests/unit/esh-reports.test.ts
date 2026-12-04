@@ -22,10 +22,15 @@ describe('v204 weekly report links and email', () => {
       counts: { open: 8, overdue: 2, awaiting: 1, closed: 3 },
     });
     expect(email.subject).toBe('Weekly ESH report: Operations leadership');
-    expect(email.text).toContain('8 open · 2 overdue · 1 awaiting review · 3 closed last week');
+    // v334 - the counts are labelled rows now, not one run-on line.
+    expect(email.text).toContain('Open: 8');
+    expect(email.text).toContain('Overdue: 2');
+    expect(email.text).toContain('Awaiting review: 1');
+    expect(email.text).toContain('Closed last week: 3');
     expect(email.text).toContain('read-only report');
     expect(email.text).not.toContain('finding description');
     expect(email.html).toContain('Open weekly report');
+    expect(email.html).toContain('<meta name="referrer" content="no-referrer">');
   });
 });
 
@@ -58,9 +63,12 @@ describe('v210 the weekly letter carries its department summary', () => {
       closedFrom: '2026-09-13T16:00:00Z',
       closedTo: '2026-09-20T16:00:00Z',
     });
-    expect(email.text).toContain('Operations: 5 open, 2 overdue, 1 awaiting review, 1 closed');
-    expect(email.text).toContain('ESH-0007 · Replace the guard · owner@example.com · Due 11 Sept');
-    expect(email.text).toContain('Closed: 14 Sept 2026 to 21 Sept 2026');
+    // v334 - the department summary is a table; the plain-text part keeps its columns.
+    expect(email.text).toContain('Department | Open | Overdue | Review | Closed');
+    expect(email.text).toContain('Operations | 5 | 2 | 1 | 1');
+    expect(email.text).toContain('ESH-0007 · Replace the guard (Due 11 Sept 2026)');
+    expect(email.text).toContain('owner@example.com');
+    expect(email.text).toContain('Closed last week: 3 (14 Sept 2026 to 21 Sept 2026)');
     // Everything shown, so nothing claims to be hiding departments.
     expect(email.text).not.toContain('Showing');
     expect(email.html).toContain('Administration');
@@ -78,7 +86,7 @@ describe('v210 the weekly letter carries its department summary', () => {
 
   it('is the v204 letter again when a run carries no summary', () => {
     const email = renderWeeklyReportEmail(base);
-    expect(email.text).not.toContain('By department:');
+    expect(email.text).not.toContain('By department');
     expect(email.text).not.toContain('Showing');
     expect(email.html).not.toContain('Overdue and waiting on their owner');
   });

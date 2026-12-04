@@ -29,11 +29,16 @@ describe('notification email template', () => {
     expect(rendered.href).toBe(
       'https://focus.example.com/work?task=f0c05300-0000-4000-a000-000000000002',
     );
-    expect(rendered.html).toContain('background:#0d2342');
+    // v334 - the shared layout: the brand blue on the one primary button.
     expect(rendered.html).toContain('background:#1668e8');
     expect(rendered.html).toContain('Open task');
+    expect(rendered.html).toContain('Action needed');
     expect(rendered.text).toContain(`Open task: ${rendered.href}`);
-    expect(rendered.text).toContain(taskNotification.body);
+    // The work is named on its own, and the sentence says what happened to it.
+    expect(rendered.text).toContain('- Inspect the fire doors');
+    expect(rendered.text).toContain(
+      'Izzul assigned this work. It is waiting in Available until you activate it.',
+    );
   });
 
   it('escapes hostile notification content and strips subject line breaks', () => {
